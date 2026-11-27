@@ -1,0 +1,3376 @@
+/* Milestone M4: iPhone Duo Multi-Posture UX, 4-Edge Safe Areas, Virtual Keyboard,
+ * Hinge/Crease Avoidance, Single-Pane Dialog Snapping & Touch/A11y Polish.
+ * Imported on Line 1 of globals.css (Next.js 16 Lightning CSS requires @import first),
+ * so every override wins deterministically via :root[data-duo-posture="..."] specificity
+ * without relying on source order or clobbering M3 pwa-ui.css contracts. */
+
+/* ==========================================================================
+ * Section 0 — Unified Shell, Safe-Area & Crease Tokens
+ * ========================================================================== */
+:root {
+  --duo-rail-w: calc(76px + env(safe-area-inset-left));
+  --duo-shell-top: 0px;
+  --duo-inner-top-inset: env(safe-area-inset-top);
+  --duo-inner-left-inset: 0px;
+  --duo-crease-half: max(14px, calc(var(--duo-hinge-gap, 16px) / 2 + 6px));
+  --duo-crease-gutter: calc(var(--duo-crease-half) * 2);
+}
+
+@media (max-width: 650px) {
+  :root {
+    --duo-rail-w: 0px;
+    --duo-shell-top: calc(64px + env(safe-area-inset-top));
+    --duo-inner-top-inset: 0px;
+    --duo-inner-left-inset: env(safe-area-inset-left);
+  }
+
+  :root[data-duo-posture="compact-portrait"] {
+    --duo-shell-top: calc(52px + env(safe-area-inset-top));
+  }
+
+  :root[data-duo-posture="compact-landscape"] {
+    --duo-shell-top: calc(44px + env(safe-area-inset-top));
+  }
+}
+
+@media (min-width: 651px) {
+  :root[data-duo-posture="compact-landscape"] {
+    --duo-rail-w: calc(56px + env(safe-area-inset-left));
+  }
+
+  /* Keep posture overlay offset synced with safe-area-inset-left and compact-landscape 56px rail. */
+  :root .app[data-posture-sidebar-overlay="true"] {
+    padding-left: var(--duo-rail-w);
+  }
+
+  /* Auto-collapsed Duo postures snap directly to their icon rail without flashing a 260px
+   * desktop width transition during fold/unfold (preserving desktop's 280ms animation). */
+  :root[data-duo-posture]:not([data-duo-posture="desktop"]):not([data-duo-posture="compact-portrait"]) .sidebar[data-collapsed="true"] {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+ * Section A — 16px Touch Anti-Zoom & Virtual Keyboard Compensation (F11b)
+ * ========================================================================== */
+@media (pointer: coarse), (hover: none) {
+  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  :root textarea,
+  :root .chat-bottom .composer textarea,
+  :root .support-copy textarea.support-code,
+  :root .edit-box textarea,
+  :root .library .library-toolbar .search input,
+  :root .model-field input,
+  :root .key-label input,
+  :root .museum-search input,
+  :root .character-search input,
+  :root .character-voice-toolbar input,
+  :root .map-workspace-search input {
+    font-size: 16px;
+  }
+}
+
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) textarea,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .chat-bottom .composer textarea,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .support-copy textarea.support-code,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .edit-box textarea,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .library .library-toolbar .search input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .model-field input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .key-label input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .museum-search input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .character-search input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .character-voice-toolbar input,
+:root[data-duo-posture]:not([data-duo-posture="desktop"]) .map-workspace-search input {
+  font-size: 16px;
+}
+
+/* Virtual keyboard compensation — zero double-subtraction (.app/.main remain 100dvh).
+ * Use max(env(keyboard-inset-height, 0px), var(--vk-inset, 0px)) because Chromium resolves
+ * keyboard-inset-height to 0px (never invoking env() fallback) when overlaysContent is false. */
+:root[data-keyboard="open"] .chat .chat-bottom {
+  padding-bottom: max(8px, env(safe-area-inset-bottom), env(keyboard-inset-height, 0px), var(--vk-inset, 0px));
+}
+
+:root[data-keyboard="open"] .chat-bottom .disclaimer {
+  display: none;
+}
+
+:root[data-keyboard="open"] .conversation-header {
+  height: calc(44px + var(--duo-inner-top-inset, 0px));
+}
+
+:root[data-keyboard="open"] .selection-bar {
+  margin-bottom: max(12px, env(safe-area-inset-bottom), env(keyboard-inset-height, 0px), var(--vk-inset, 0px));
+}
+
+:root[data-keyboard="open"] .main.home {
+  padding-bottom: max(env(keyboard-inset-height, 0px), var(--vk-inset, 0px));
+}
+
+:root[data-keyboard="open"] .library-scroll {
+  padding-bottom: max(env(keyboard-inset-height, 0px), var(--vk-inset, 0px));
+}
+
+:root[data-keyboard="open"] .source-drawer:not(.source-drawer-docked) {
+  padding-bottom: calc(24px + max(env(safe-area-inset-bottom), env(keyboard-inset-height, 0px), var(--vk-inset, 0px)));
+}
+
+:root[data-keyboard="open"] .settings-dialog,
+:root[data-keyboard="open"] .account-dialog {
+  top: max(12px, env(safe-area-inset-top));
+  bottom: auto;
+  transform: translateX(-50%);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - max(env(keyboard-inset-height, 0px), var(--vk-inset, 0px)));
+}
+
+@media (min-width: 740px) {
+  :root[data-keyboard="open"][data-duo-posture="book-folded"] .settings-dialog,
+  :root[data-keyboard="open"][data-duo-posture="book-folded"] .account-dialog,
+  :root[data-keyboard="open"][data-duo-posture="inner-landscape"] .settings-dialog,
+  :root[data-keyboard="open"][data-duo-posture="inner-landscape"] .account-dialog {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+ * Section B — Posture 1: compact-portrait
+ * (Outer Portrait 382x580 / 466x678, Split View 385x571, Legacy 390x664/844)
+ * ========================================================================== */
+@media (max-width: 650px) {
+  :root[data-duo-posture="compact-portrait"] .mobile-header {
+    height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  }
+
+  :root[data-duo-posture="compact-portrait"] .mobile-brand .emblem {
+    height: 34px;
+    width: 24px;
+  }
+
+  :root[data-duo-posture="compact-portrait"] .mobile-brand .brand-wordmark {
+    width: 112px;
+  }
+
+  :root[data-duo-posture="compact-portrait"] .app {
+    padding-top: calc(52px + env(safe-area-inset-top));
+  }
+
+  :root[data-duo-posture="compact-portrait"] .main {
+    height: calc(100dvh - 52px - env(safe-area-inset-top));
+  }
+
+  :root[data-duo-posture="compact-portrait"] .pwa-toast-stack {
+    top: calc(52px + 8px + env(safe-area-inset-top));
+  }
+}
+
+/* Home anti-clipping (382x580, 385x571, and 390x664 hosted credit-shortage). */
+:root[data-duo-posture="compact-portrait"] .main.home {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .official-logo {
+  top: 8px;
+  left: max(18px, var(--duo-inner-left-inset));
+  width: 72px;
+  height: 56px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .official-logo img {
+  width: 120px;
+  left: -24px;
+  top: -18px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .hero {
+  margin: clamp(58px, 10dvh, 110px) max(18px, env(safe-area-inset-right)) 18px max(18px, var(--duo-inner-left-inset));
+  max-width: none;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home:has(.credit-shortage, .home-error) .hero {
+  margin-top: clamp(44px, 7.5dvh, 70px);
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .hero h1 {
+  font-size: clamp(28px, 7.6vw, 44px);
+  margin-bottom: 10px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .hero h1.hero-title-art {
+  width: min(100%, 6.2em);
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .hero-subtitle {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .suggestions {
+  margin-top: 14px;
+  gap: 6px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .suggestions button {
+  min-height: 44px;
+}
+
+:root[data-duo-posture="compact-portrait"] .main.home .home-footer {
+  position: relative;
+  inset: auto;
+  margin: auto max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, var(--duo-inner-left-inset));
+  padding-top: 8px;
+  flex-shrink: 0;
+}
+
+/* Map compact-portrait canvas keeps interactive atlas immediately visible under collapsed filters. */
+:root[data-duo-posture="compact-portrait"] .map-workspace-result .resource-map-canvas {
+  height: clamp(300px, 48dvh, 420px);
+}
+
+/* ==========================================================================
+ * Section C — Posture 2: compact-landscape
+ * (Outer Landscape & Tent 594x368 / 678x466, Slab Phone Landscape 932x400)
+ * ========================================================================== */
+@media (max-width: 650px) {
+  :root[data-duo-posture="compact-landscape"] .mobile-header {
+    height: calc(44px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  }
+
+  :root[data-duo-posture="compact-landscape"] .mobile-header > button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 8px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .mobile-brand .emblem {
+    height: 30px;
+    width: 21px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .mobile-brand .brand-wordmark {
+    width: 100px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .app {
+    padding-top: calc(44px + env(safe-area-inset-top));
+  }
+
+  :root[data-duo-posture="compact-landscape"] .main {
+    height: calc(100dvh - 44px - env(safe-area-inset-top));
+  }
+
+  :root[data-duo-posture="compact-landscape"] .pwa-toast-stack {
+    top: calc(44px + 8px + env(safe-area-inset-top));
+  }
+}
+
+@media (min-width: 651px) {
+  /* Scope strictly to [data-collapsed="true"] so [data-posture-overlay="true"] expands to 260px cleanly. */
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] {
+    width: calc(56px + env(safe-area-inset-left));
+    padding: max(8px, env(safe-area-inset-top)) 6px max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .sidebar-header {
+    height: 42px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .brand .emblem {
+    width: 28px;
+    height: 36px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .ornament {
+    margin: 6px 4px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .nav-item {
+    min-height: 44px;
+    padding: 6px 9px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .history-list {
+    min-height: 44px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .history-row > button:first-child {
+    padding: 6px 13px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .sidebar[data-collapsed="true"] .sidebar-tools > button:first-child {
+    padding-left: 11px;
+  }
+
+  :root[data-duo-posture="compact-landscape"] .pwa-toast-stack {
+    top: max(10px, env(safe-area-inset-top));
+  }
+}
+
+/* compact-landscape Home: 2-column 44% / 56% spread, zero vertical clipping. */
+:root[data-duo-posture="compact-landscape"] .main.home {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .official-logo {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hero {
+  margin: auto 0;
+  padding: max(10px, var(--duo-inner-top-inset)) max(20px, env(safe-area-inset-right)) 8px max(20px, var(--duo-inner-left-inset));
+  max-width: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 44% minmax(0, 1fr);
+  column-gap: 18px;
+  row-gap: 0;
+  align-items: start;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hero > .eyebrow {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hero h1 {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: clamp(24px, 3.6vw, 36px);
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hero h1.hero-title-art {
+  width: min(100%, 6.2em);
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hero-subtitle {
+  grid-column: 1;
+  grid-row: 3 / 7;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .composer {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .composer textarea {
+  min-height: 36px;
+  max-height: 72px;
+  padding: 4px 2px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .home-error {
+  grid-column: 2;
+  grid-row: 3;
+  margin-top: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .hosted-signin-hint {
+  grid-column: 2;
+  grid-row: 4;
+  margin-top: 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .suggestions {
+  grid-column: 2;
+  grid-row: 5;
+  margin-top: 10px;
+  gap: 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .suggestions button {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .pwa-install-card {
+  grid-column: 2;
+  grid-row: 6;
+  margin-top: 8px;
+  padding: 8px 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .main.home .home-footer {
+  position: relative;
+  inset: auto;
+  margin: 0 max(20px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(20px, var(--duo-inner-left-inset));
+  font-size: 9px;
+  flex-shrink: 0;
+}
+
+/* compact-landscape Chat: slim chrome maximizing answer viewport. */
+:root[data-duo-posture="compact-landscape"] .conversation-cover > .banner {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .conversation-header {
+  height: calc(40px + var(--duo-inner-top-inset));
+  padding-top: var(--duo-inner-top-inset);
+}
+
+:root[data-duo-posture="compact-landscape"] .chat .workspace-heading {
+  padding: 10px max(16px, env(safe-area-inset-right)) 6px max(16px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="compact-landscape"] .chat .workspace-heading h1 {
+  font-size: 17px;
+}
+
+:root[data-duo-posture="compact-landscape"] .chat .chat-bottom {
+  padding: 6px max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(16px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="compact-landscape"] .chat-bottom .disclaimer {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .chat-bottom .composer {
+  padding: 5px 10px;
+  border-radius: 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .chat-bottom .composer textarea {
+  min-height: 30px;
+  max-height: 72px;
+}
+
+/* compact-landscape Library: 2-col catalog + horizontal filter pills. */
+:root[data-duo-posture="compact-landscape"] .library .library-cover > .banner {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .library .library-toolbar {
+  padding: max(10px, var(--duo-inner-top-inset)) max(16px, env(safe-area-inset-right)) 0 max(16px, var(--duo-inner-left-inset));
+  margin-bottom: 10px;
+  gap: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .library .library-intro {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-layout:not(.is-reading) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-filters {
+  width: 100%;
+  position: static;
+  max-height: none;
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0 0 6px;
+  margin: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-filters h2,
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-filters .ornament,
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-filters .filter svg {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-filters .filter {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .library-content {
+  width: 100%;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .document-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-scroll .document-card {
+  min-height: 150px;
+  padding: 14px;
+}
+
+:root[data-duo-posture="compact-landscape"] .library-header {
+  height: calc(40px + var(--duo-inner-top-inset));
+  padding-top: var(--duo-inner-top-inset);
+}
+
+/* compact-landscape Museum: compact chrome + horizontal 2-col <Dialog>. */
+:root[data-duo-posture="compact-landscape"] .museum-workspace {
+  padding: max(8px, var(--duo-inner-top-inset)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-header {
+  min-height: 32px;
+  height: 32px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-header > .emblem {
+  width: 22px;
+  height: 30px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-header p {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-inventory {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-toolbar {
+  padding: 6px 10px;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-search {
+  flex: 1 1 160px;
+  min-height: 44px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-toolbar > .select-trigger {
+  flex: 0 1 116px;
+  min-width: 88px;
+  padding: 6px 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-categories {
+  margin: 0 8px;
+  padding: 3px 0;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-categories button {
+  flex-direction: row;
+  min-height: 44px;
+  min-width: auto;
+  padding: 4px 10px;
+  gap: 5px;
+  font-size: 11px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-categories button svg {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-list-options {
+  min-height: 36px;
+  padding: 2px 10px;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-grid-scroll {
+  overflow: visible;
+  flex: 0 0 auto;
+  padding: 6px 10px 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-pagination {
+  flex-shrink: 0;
+  padding: 4px 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  :root[data-duo-posture="compact-landscape"] .museum-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail {
+  inset: 0;
+  left: 0;
+  right: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-detail {
+  display: grid;
+  grid-template-columns: minmax(170px, 36%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-detail-heading {
+  grid-column: 1;
+  grid-row: 1;
+  padding: 10px 12px 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-detail-heading h2 {
+  font-size: 20px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-image.large {
+  grid-column: 1;
+  grid-row: 2;
+  height: clamp(130px, 44dvh, 210px);
+  align-self: start;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-detail-body {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 12px 16px 18px;
+}
+
+:root[data-duo-posture="compact-landscape"] .museum-mobile-detail .museum-detail-state {
+  grid-column: 1 / -1;
+}
+
+/* compact-landscape Characters: compact catalog + horizontal split detail. */
+:root[data-duo-posture="compact-landscape"] .character-workspace:not(.character-open) {
+  padding: max(8px, var(--duo-inner-top-inset)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-archive-heading {
+  min-height: 32px;
+  height: 32px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-archive-heading > .emblem {
+  width: 22px;
+  height: 30px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-archive-heading h1 {
+  font-size: 18px;
+  margin: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-archive-heading p {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-catalog {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-toolbar {
+  padding: 8px 12px 6px;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-search {
+  flex: 1 1 160px;
+  min-height: 44px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-toolbar > .select-trigger {
+  width: auto;
+  flex: 0 1 112px;
+  min-width: 78px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-elements {
+  margin: 0 12px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-list-meta {
+  padding: 2px 12px;
+  flex-shrink: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-grid-scroll {
+  overflow: visible;
+  flex: 0 0 auto;
+  padding: 6px 12px 14px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-pagination {
+  flex-shrink: 0;
+  padding: 4px 12px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  :root[data-duo-posture="compact-landscape"] .character-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+:root[data-duo-posture="compact-landscape"] .character-detail-header {
+  min-height: 46px;
+  padding: max(4px, var(--duo-inner-top-inset)) max(12px, env(safe-area-inset-right)) 4px max(12px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-back span {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-avatar-strip button {
+  width: 40px;
+  height: 42px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-detail-body {
+  flex-direction: column;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-section-menu {
+  width: 100%;
+  padding: 4px max(12px, env(safe-area-inset-right)) 4px max(12px, var(--duo-inner-left-inset));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: visible;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-tabs.vertical {
+  flex-direction: row;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-tabs.vertical button {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 44px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-menu-meta {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-section-content.attributes {
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
+  grid-template-areas: 'portrait identity' 'portrait stats';
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: 6px 14px;
+  padding: 8px max(14px, env(safe-area-inset-right)) 12px max(14px, var(--duo-inner-left-inset));
+  overflow-y: auto;
+}
+
+:root[data-duo-posture="compact-landscape"] .attributes > .character-portrait-stage {
+  grid-area: portrait;
+  position: sticky;
+  top: 0;
+  width: 100%;
+  height: clamp(160px, 55dvh, 260px);
+  min-height: 160px;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-portrait-stage > .portrait {
+  width: 115%;
+  inset: 0 auto;
+}
+
+:root[data-duo-posture="compact-landscape"] .attributes > .character-identity {
+  grid-area: identity;
+  padding: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .attributes > .character-stats-panel {
+  grid-area: stats;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-ability-layout,
+:root[data-duo-posture="compact-landscape"] .character-narrative-layout {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 14px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-record-list {
+  flex-direction: column;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-detail-footer {
+  padding: 6px max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, var(--duo-inner-left-inset));
+  gap: 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .character-detail-footer > span {
+  display: none;
+}
+
+/* compact-landscape Map: compact 2-column split (200px catalog + Canvas). */
+:root[data-duo-posture="compact-landscape"] .map-workspace {
+  overflow: hidden;
+  height: 100%;
+  padding: max(8px, var(--duo-inner-top-inset)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-header {
+  min-height: 32px;
+  height: 32px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-header > .emblem {
+  width: 22px;
+  height: 30px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-header p {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-version {
+  align-self: center;
+  margin-bottom: 0;
+  font-size: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-layout {
+  display: grid;
+  flex: 1 1 0%;
+  min-height: 0;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-catalog {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-catalog-title {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-catalog:not([data-filters-collapsed="true"]) .map-workspace-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-country {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-catalog-note {
+  display: none;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-result {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-result .resource-map-heading {
+  padding: 8px 12px 6px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-result .resource-map-scope {
+  padding: 0 12px 6px;
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-result .resource-map-canvas {
+  height: clamp(190px, calc(100dvh - 160px), 340px);
+}
+
+:root[data-duo-posture="compact-landscape"] .map-workspace-state {
+  min-height: 200px;
+  padding: 20px 16px;
+}
+
+/* compact-landscape Dialogs. */
+:root[data-duo-posture="compact-landscape"] .settings-dialog,
+:root[data-duo-posture="compact-landscape"] .account-dialog {
+  max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding: 18px 20px max(18px, env(safe-area-inset-bottom));
+}
+
+:root[data-duo-posture="compact-landscape"] .source-drawer:not(.source-drawer-docked) {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  left: auto;
+  width: min(360px, 60vw);
+  max-width: 60vw;
+  max-height: none;
+  border-radius: 0;
+  border-top: 0;
+  border-left: 1px solid var(--border);
+  padding: max(26px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 22px;
+}
+
+:root[data-duo-posture="compact-landscape"] .source-drawer:not(.source-drawer-docked)::before {
+  display: none;
+}
+
+/* ==========================================================================
+ * Section D — Posture 3: inner-portrait
+ * (Unfolded Inner Portrait 669x867 / 669x951, Legacy 651x900 / 768x900)
+ * ========================================================================== */
+:root[data-duo-posture="inner-portrait"] {
+  --chat-gutter: 24px;
+  --library-gutter: 24px;
+}
+
+:root[data-duo-posture="inner-portrait"] .main.home {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="inner-portrait"] .main.home .hero {
+  margin: clamp(110px, 16dvh, 190px) max(26px, env(safe-area-inset-right)) 24px max(26px, var(--duo-inner-left-inset));
+  max-width: none;
+}
+
+:root[data-duo-posture="inner-portrait"] .main.home .home-footer {
+  position: relative;
+  inset: auto;
+  margin: auto max(26px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(26px, var(--duo-inner-left-inset));
+  padding-top: 10px;
+  flex-shrink: 0;
+}
+
+/* inner-portrait SourceDrawer: 55dvh bottom sheet with drag handle. */
+:root[data-duo-posture="inner-portrait"] .source-drawer:not(.source-drawer-docked) {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: 55dvh;
+  border-radius: 22px 22px 0 0;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+  padding: 30px max(24px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+:root[data-duo-posture="inner-portrait"] .source-drawer:not(.source-drawer-docked)::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+/* inner-portrait Library: 2-col document grid + horizontal pill filters + spacious measure. */
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-layout:not(.is-reading) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-filters {
+  width: 100%;
+  position: static;
+  max-height: none;
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0 0 6px;
+  margin: 0;
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-filters h2,
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-filters .ornament,
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-filters .filter svg {
+  display: none;
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-filters .filter {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-content {
+  width: 100%;
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .document-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+:root[data-duo-posture="inner-portrait"] .library-scroll .library-layout.is-reading .reading-text {
+  font-size: 17px;
+  line-height: 2.05;
+}
+
+/* inner-portrait Museum: 4-col grid + centered max-width 580px <Dialog>. */
+:root[data-duo-posture="inner-portrait"] .museum-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:root[data-duo-posture="inner-portrait"] .museum-mobile-detail {
+  left: 50%;
+  right: auto;
+  top: max(16px, env(safe-area-inset-top));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(580px, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  transform: translateX(-50%);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+/* inner-portrait Characters: fixes 134px portrait column bug -> full-width portrait + 2-col stats. */
+:root[data-duo-posture="inner-portrait"] .character-section-content.attributes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'identity' 'portrait' 'stats';
+  grid-template-rows: auto auto auto;
+  padding: 16px max(20px, env(safe-area-inset-right)) 24px max(20px, var(--duo-inner-left-inset));
+  gap: 14px;
+}
+
+:root[data-duo-posture="inner-portrait"] .attributes > .character-identity {
+  padding: 0;
+}
+
+:root[data-duo-posture="inner-portrait"] .attributes > .character-portrait-stage {
+  width: 100%;
+  height: clamp(280px, 38dvh, 380px);
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-portrait-stage > .portrait {
+  width: 100%;
+  inset: 0;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-stats-panel {
+  width: 100%;
+  max-width: none;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-stat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 14px 0;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-stat-list > div {
+  margin-bottom: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-panel) 65%, transparent);
+  border-bottom: 0;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-ability-layout,
+:root[data-duo-posture="inner-portrait"] .character-narrative-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-ability-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-ability-list > h2,
+:root[data-duo-posture="inner-portrait"] .character-ability-list > .character-note {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-record-list {
+  flex-direction: row;
+  max-height: none;
+  overflow-x: auto;
+  gap: 6px;
+}
+
+:root[data-duo-posture="inner-portrait"] .character-record-list button {
+  flex-shrink: 0;
+  max-width: 210px;
+}
+
+/* inner-portrait Map: collapsible top filter bar + tall 56dvh Canvas. */
+:root[data-duo-posture="inner-portrait"] .map-workspace {
+  padding: max(14px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, var(--duo-inner-left-inset));
+  gap: 12px;
+}
+
+:root[data-duo-posture="inner-portrait"] .map-workspace-header {
+  min-height: 48px;
+}
+
+:root[data-duo-posture="inner-portrait"] .map-workspace-result .resource-map-canvas {
+  height: clamp(440px, 56dvh, 620px);
+}
+
+/* ==========================================================================
+ * Section E — Posture 4: inner-landscape & book-folded
+ * (951x585, 951x669, Legacy 1024x900 inner-landscape, 740x500, 382x580 Book)
+ * Uses Universal Left-Anchored Vertical Crease Formula everywhere:
+ *   col1 = calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - P_L - var(--duo-crease-half, 14px))
+ *   column-gap = var(--duo-crease-gutter, 28px)
+ *   col2 = minmax(0, 1fr)
+ * ========================================================================== */
+:root[data-duo-posture="book-folded"] .app::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--duo-hinge-x, 50vw);
+  width: 1px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--gold) 55%, transparent) 16%,
+    color-mix(in srgb, var(--gold) 55%, transparent) 84%,
+    transparent
+  );
+}
+
+/* Home — Crease-aligned 2-pane spread (zero clipping at 585px, zero controls in [463, 488]). */
+:root[data-duo-posture="book-folded"] .main.home,
+:root[data-duo-posture="inner-landscape"] .main.home {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .official-logo,
+:root[data-duo-posture="inner-landscape"] .main.home .official-logo {
+  top: max(12px, var(--duo-inner-top-inset));
+  left: max(20px, var(--duo-inner-left-inset));
+  width: 88px;
+  height: 70px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .official-logo img,
+:root[data-duo-posture="inner-landscape"] .main.home .official-logo img {
+  width: 150px;
+  left: -31px;
+  top: -22px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .hero,
+:root[data-duo-posture="inner-landscape"] .main.home .hero {
+  --pane-pl: max(20px, var(--duo-inner-left-inset));
+  margin: auto 0;
+  max-width: none;
+  width: 100%;
+  padding: max(20px, var(--duo-inner-top-inset)) max(24px, env(safe-area-inset-right)) 14px var(--pane-pl);
+  display: grid;
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  row-gap: 0;
+  align-items: start;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .hero > .eyebrow,
+:root[data-duo-posture="inner-landscape"] .main.home .hero > .eyebrow {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .hero h1,
+:root[data-duo-posture="inner-landscape"] .main.home .hero h1 {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: clamp(32px, 4.2vw, 52px);
+  margin-bottom: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .hero-subtitle,
+:root[data-duo-posture="inner-landscape"] .main.home .hero-subtitle {
+  grid-column: 1;
+  grid-row: 3 / 7;
+  font-size: clamp(14px, 1.6vw, 18px);
+  line-height: 1.65;
+  margin-bottom: 0;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .composer,
+:root[data-duo-posture="inner-landscape"] .main.home .composer {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .home-error,
+:root[data-duo-posture="inner-landscape"] .main.home .home-error {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .hosted-signin-hint,
+:root[data-duo-posture="inner-landscape"] .main.home .hosted-signin-hint {
+  grid-column: 2;
+  grid-row: 4;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .suggestions,
+:root[data-duo-posture="inner-landscape"] .main.home .suggestions {
+  grid-column: 2;
+  grid-row: 5;
+  margin-top: 14px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .suggestions button,
+:root[data-duo-posture="inner-landscape"] .main.home .suggestions button {
+  flex: 1 1 0%;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .pwa-install-card,
+:root[data-duo-posture="inner-landscape"] .main.home .pwa-install-card {
+  grid-column: 2;
+  grid-row: 6;
+}
+
+:root[data-duo-posture="book-folded"] .main.home .home-footer,
+:root[data-duo-posture="inner-landscape"] .main.home .home-footer {
+  position: relative;
+  inset: auto;
+  margin: 0 max(24px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) + var(--duo-crease-half, 14px));
+  flex-shrink: 0;
+}
+
+/* Chat — Crease-safe .back-to-bottom + left-anchored Docked SourceDrawer ("左问右查"). */
+:root[data-duo-posture="book-folded"] .chat-bottom .back-to-bottom,
+:root[data-duo-posture="inner-landscape"] .chat-bottom .back-to-bottom {
+  left: auto;
+  right: max(var(--chat-gutter), env(safe-area-inset-right));
+  transform: none;
+}
+
+@media (min-width: 651px) {
+  :root[data-duo-posture="book-folded"] .chat .workspace.chat-workspace-split,
+  :root[data-duo-posture="inner-landscape"] .chat .workspace.chat-workspace-split {
+    gap: var(--duo-crease-gutter, 28px);
+  }
+
+  :root[data-duo-posture="book-folded"] .chat .workspace.chat-workspace-split > .chat-primary-pane,
+  :root[data-duo-posture="inner-landscape"] .chat .workspace.chat-workspace-split > .chat-primary-pane {
+    flex: 0 0 calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--duo-crease-half, 14px));
+    max-width: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--duo-crease-half, 14px));
+  }
+
+  :root[data-duo-posture="book-folded"] .chat .workspace.chat-workspace-split > .source-drawer.source-drawer-docked,
+  :root[data-duo-posture="inner-landscape"] .chat .workspace.chat-workspace-split > .source-drawer.source-drawer-docked {
+    flex: 1 1 0%;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* Library Catalog — Crease-aligned 2-col grid, Left-pane filters, Right-pane search & pagination. */
+:root[data-duo-posture="book-folded"],
+:root[data-duo-posture="inner-landscape"] {
+  --library-gutter: 20px;
+}
+
+:root[data-duo-posture="book-folded"] .library .library-toolbar,
+:root[data-duo-posture="inner-landscape"] .library .library-toolbar {
+  --pane-pl: max(20px, var(--duo-inner-left-inset));
+  max-width: none;
+  padding: max(18px, var(--duo-inner-top-inset)) max(24px, env(safe-area-inset-right)) 0 var(--pane-pl);
+  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  align-items: end;
+}
+
+:root[data-duo-posture="book-folded"] .library .library-toolbar > div,
+:root[data-duo-posture="inner-landscape"] .library .library-toolbar > div {
+  grid-column: 1;
+  max-width: none;
+}
+
+:root[data-duo-posture="book-folded"] .library .library-toolbar .search,
+:root[data-duo-posture="inner-landscape"] .library .library-toolbar .search {
+  grid-column: 2;
+  width: 100%;
+  max-width: none;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout:not(.is-reading),
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout:not(.is-reading) {
+  --pane-pl: max(20px, var(--duo-inner-left-inset));
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 max(24px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) var(--pane-pl);
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-filters,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-filters {
+  width: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px));
+  position: static;
+  max-height: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-filters h2,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-filters h2,
+:root[data-duo-posture="book-folded"] .library-scroll .library-filters .ornament,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-filters .ornament,
+:root[data-duo-posture="book-folded"] .library-scroll .library-filters .filter svg,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-filters .filter svg {
+  display: none;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-filters .filter,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-filters .filter {
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-content,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-content {
+  width: 100%;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .document-grid,
+:root[data-duo-posture="inner-landscape"] .library-scroll .document-grid {
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  row-gap: 14px;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .pagination,
+:root[data-duo-posture="inner-landscape"] .library-scroll .pagination {
+  justify-content: flex-end;
+}
+
+/* Library Reader — Two-Page Book Spread (Left Page: Text, Right Page: Assistant + Relations + Provenance). */
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading {
+  --pane-pl: max(20px, var(--duo-inner-left-inset));
+  max-width: none;
+  padding: 14px max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) var(--pane-pl);
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .library-content,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .library-content {
+  display: grid;
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  grid-template-rows: auto auto auto auto auto auto auto auto 1fr;
+  align-items: start;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .empty-state,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .empty-state {
+  grid-column: 1;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .reader-navigation,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .reader-navigation {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .reading-heading,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .reading-heading {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .library-content > .ornament,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .library-content > .ornament {
+  grid-column: 1;
+  grid-row: 3;
+  margin: 14px 0;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .library-content > .context-warning,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .library-content > .context-warning {
+  grid-column: 1;
+  grid-row: 4;
+  margin: 0 0 12px;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .reading-view-switch,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .reading-view-switch {
+  grid-column: 1;
+  grid-row: 5;
+  padding: 0 0 14px;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .reading-text,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .reading-text {
+  grid-column: 1;
+  grid-row: 6 / 10;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.95;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .reading-assistant,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .reading-assistant {
+  grid-column: 2;
+  grid-row: 1 / 7;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .record-relations,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .record-relations {
+  grid-column: 2;
+  grid-row: 7;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+
+:root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading .record-provenance,
+:root[data-duo-posture="inner-landscape"] .library-scroll .library-layout.is-reading .record-provenance {
+  grid-column: 2;
+  grid-row: 8;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+
+:root[data-duo-posture="book-folded"] .selection-bar,
+:root[data-duo-posture="inner-landscape"] .selection-bar {
+  margin-left: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) + var(--duo-crease-half, 14px));
+  margin-right: max(24px, env(safe-area-inset-right));
+}
+
+/* Museum — Unlocked Dual-Pane with Left-Anchored Crease Math ((0,5,1) beats pwa-ui.css:649 (0,5,0)). */
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"],
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] {
+  --pane-pl: max(18px, var(--duo-inner-left-inset));
+  padding: max(12px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) var(--pane-pl);
+  gap: 10px;
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header {
+  min-height: 44px;
+  height: 44px;
+  gap: 10px;
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header > .emblem,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header > .emblem {
+  width: 28px;
+  height: 38px;
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header h1,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header h1 {
+  font-size: 24px;
+  margin: 0;
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header p,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-header p {
+  display: none;
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-layout,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-layout {
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+}
+
+html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-grid,
+html:root[data-duo-posture="inner-landscape"] .museum-workspace[data-detail-mode="dual-pane"] .museum-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Characters — inner-landscape Widescreen Character Sheet. */
+:root[data-duo-posture="inner-landscape"] .character-archive-heading {
+  min-height: 44px;
+  gap: 12px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-archive-heading > .emblem {
+  width: 28px;
+  height: 38px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-archive-heading h1 {
+  font-size: 24px;
+  margin: 0;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-archive-heading p {
+  display: none;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:root[data-duo-posture="inner-landscape"] .character-detail-header {
+  min-height: 60px;
+  padding: max(8px, var(--duo-inner-top-inset)) max(16px, env(safe-area-inset-right)) 8px 16px;
+  gap: 12px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-back span {
+  display: none;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-avatar-strip button {
+  width: 46px;
+  height: 48px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-detail-body {
+  flex-direction: row;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-section-menu {
+  width: 128px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 14px 10px 14px 12px;
+  overflow-y: auto;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-tabs.vertical {
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-tabs.vertical button {
+  font-size: 14px;
+  padding: 10px 12px;
+}
+
+:root[data-duo-posture="inner-landscape"] .character-section-content.attributes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  grid-template-areas: 'identity stats' 'portrait stats';
+  grid-template-rows: max-content 1fr;
+  padding: 14px max(20px, env(safe-area-inset-right)) 16px 0;
+  gap: 12px 16px;
+}
+
+:root[data-duo-posture="inner-landscape"] .attributes > .character-portrait-stage {
+  height: clamp(280px, calc(100dvh - 215px), 480px);
+  min-height: 280px;
+  overflow: hidden;
+}
+
+/* Characters — book-folded Full Hinge-Clear Catalog & Detail Split (0 controls in [463, 488]). */
+:root[data-duo-posture="book-folded"] .character-workspace:not(.character-open) {
+  --pane-pl: max(18px, var(--duo-inner-left-inset));
+  padding: max(12px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) var(--pane-pl);
+  gap: 10px;
+}
+
+:root[data-duo-posture="book-folded"] .character-archive-heading {
+  min-height: 44px;
+  gap: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .character-archive-heading > .emblem {
+  width: 28px;
+  height: 38px;
+}
+
+:root[data-duo-posture="book-folded"] .character-archive-heading h1 {
+  font-size: 24px;
+  margin: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-archive-heading p {
+  display: none;
+}
+
+:root[data-duo-posture="book-folded"] .character-catalog {
+  --book-cat-left: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl, 18px) - 18px - var(--duo-crease-half, 14px));
+}
+
+:root[data-duo-posture="book-folded"] .character-toolbar {
+  display: grid;
+  grid-template-columns: calc(var(--book-cat-left) + var(--duo-crease-gutter, 28px) - 8px) repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  padding: 12px 18px 10px;
+}
+
+:root[data-duo-posture="book-folded"] .character-search {
+  margin-right: calc(var(--duo-crease-gutter, 28px) - 8px);
+  min-width: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-toolbar > .select-trigger {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font-size: 12px;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements {
+  display: grid;
+  margin: 0 18px;
+  padding: 6px 0;
+  grid-template-columns:
+    repeat(4, calc((var(--book-cat-left) - 18px) / 4))
+    max(4px, calc(var(--duo-crease-gutter, 28px) - 12px))
+    repeat(4, minmax(0, 1fr));
+  column-gap: 6px;
+  overflow: visible;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements button {
+  padding: 6px 4px;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements .character-element-icon {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements button:nth-child(5) {
+  grid-column: 6;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements button:nth-child(6) {
+  grid-column: 7;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements button:nth-child(7) {
+  grid-column: 8;
+}
+
+:root[data-duo-posture="book-folded"] .character-elements button:nth-child(8) {
+  grid-column: 9;
+}
+
+:root[data-duo-posture="book-folded"] .character-list-meta {
+  padding: 8px 18px;
+  gap: 10px;
+}
+
+:root[data-duo-posture="book-folded"] .character-list-meta > span {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-duo-posture="book-folded"] .character-list-meta > .select-trigger {
+  max-width: 170px;
+  margin-right: auto;
+}
+
+:root[data-duo-posture="book-folded"] .character-list-meta > label {
+  margin-left: auto;
+  max-width: calc(100vw - var(--duo-hinge-x, 50vw) - 36px - var(--duo-crease-half, 14px));
+}
+
+:root[data-duo-posture="book-folded"] .character-grid-scroll {
+  padding: 8px 18px 20px;
+}
+
+:root[data-duo-posture="book-folded"] .character-grid {
+  grid-template-columns:
+    calc((var(--book-cat-left) - 12px) / 2)
+    calc((var(--book-cat-left) - 12px) / 2)
+    max(4px, calc(var(--duo-crease-gutter, 28px) - 24px))
+    minmax(0, 1fr)
+    minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 14px;
+}
+
+:root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 1) {
+  grid-column: 1;
+}
+
+:root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 2) {
+  grid-column: 2;
+}
+
+:root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 3) {
+  grid-column: 4;
+}
+
+:root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 4) {
+  grid-column: 5;
+}
+
+:root[data-duo-posture="book-folded"] .character-pagination {
+  justify-content: flex-end;
+  padding: 8px 18px;
+}
+
+/* Characters Detail in book-folded. */
+:root[data-duo-posture="book-folded"] .character-detail {
+  --book-char-menu-w: 120px;
+  --book-char-left-col: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--book-char-menu-w) - 12px - var(--duo-crease-half, 14px));
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-header {
+  display: grid;
+  grid-template-columns:
+    44px
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - 68px + var(--duo-crease-half, 14px) - 8px)
+    minmax(0, 1fr)
+    auto;
+  column-gap: 8px;
+  align-items: center;
+  min-height: 58px;
+  padding: max(6px, var(--duo-inner-top-inset)) max(16px, env(safe-area-inset-right)) 6px 16px;
+}
+
+:root[data-duo-posture="book-folded"] .character-back {
+  width: 44px;
+  padding: 8px;
+}
+
+:root[data-duo-posture="book-folded"] .character-back span {
+  display: none;
+}
+
+:root[data-duo-posture="book-folded"] .character-browse-select {
+  justify-self: start;
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-header .character-avatar-strip {
+  min-width: 0;
+  width: 100%;
+}
+
+:root[data-duo-posture="book-folded"] .character-avatar-strip button {
+  width: 44px;
+  height: 46px;
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-body {
+  flex-direction: row;
+}
+
+:root[data-duo-posture="book-folded"] .character-section-menu {
+  width: var(--book-char-menu-w);
+  flex-direction: column;
+  align-items: stretch;
+  padding: 14px 8px 14px 10px;
+  overflow-y: auto;
+}
+
+:root[data-duo-posture="book-folded"] .character-tabs.vertical {
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root[data-duo-posture="book-folded"] .character-tabs.vertical button {
+  font-size: 13px;
+  padding: 10px;
+}
+
+:root[data-duo-posture="book-folded"] .character-content-region > .character-identity {
+  padding: 10px 16px 4px 12px;
+}
+
+:root[data-duo-posture="book-folded"] .character-section-content {
+  padding: 12px max(16px, env(safe-area-inset-right)) 16px 12px;
+}
+
+:root[data-duo-posture="book-folded"] .character-section-content.attributes {
+  display: grid;
+  grid-template-columns: var(--book-char-left-col) minmax(0, 1fr);
+  grid-template-areas: 'identity stats' 'portrait stats';
+  grid-template-rows: max-content 1fr;
+  column-gap: var(--duo-crease-gutter, 28px);
+  row-gap: 10px;
+  padding: 12px max(16px, env(safe-area-inset-right)) 12px 12px;
+}
+
+:root[data-duo-posture="book-folded"] .attributes > .character-identity {
+  padding: 0;
+}
+
+:root[data-duo-posture="book-folded"] .attributes > .character-portrait-stage {
+  height: clamp(260px, calc(100dvh - 210px), 460px);
+  min-height: 260px;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="book-folded"] .character-portrait-stage > .portrait {
+  width: 125%;
+  inset: 0 auto;
+}
+
+:root[data-duo-posture="book-folded"] .character-ability-layout {
+  display: grid;
+  max-width: none;
+  margin: 0;
+  grid-template-columns: var(--book-char-left-col) minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="book-folded"] .character-info {
+  max-width: none;
+  margin: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-info > .character-tabs {
+  margin-left: calc(var(--book-char-left-col) + var(--duo-crease-gutter, 28px));
+  margin-bottom: 16px;
+}
+
+:root[data-duo-posture="book-folded"] .character-biography {
+  margin-left: calc(var(--book-char-left-col) + var(--duo-crease-gutter, 28px));
+  margin-right: 0;
+  max-width: none;
+}
+
+:root[data-duo-posture="book-folded"] .character-voice-toolbar {
+  display: grid;
+  grid-template-columns: var(--book-char-left-col) minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  margin-bottom: 16px;
+}
+
+:root[data-duo-posture="book-folded"] .character-voice-toolbar label {
+  max-width: none;
+}
+
+:root[data-duo-posture="book-folded"] .character-narrative-layout {
+  display: grid;
+  grid-template-columns: var(--book-char-left-col) minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="book-folded"] .character-cultivation {
+  max-width: none;
+  margin: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-controls,
+:root[data-duo-posture="book-folded"] .character-material-list {
+  display: grid;
+  grid-template-columns: var(--book-char-left-col) minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+  row-gap: 10px;
+  align-items: center;
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-footer {
+  --book-footer-left: calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - 16px - var(--duo-crease-half, 14px));
+  display: grid;
+  grid-template-columns:
+    calc((var(--book-footer-left) - 8px) * 0.54)
+    calc((var(--book-footer-left) - 8px) * 0.46 + var(--duo-crease-gutter, 28px) - 8px)
+    auto
+    minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 16px;
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-footer > button:nth-child(2) {
+  margin-right: calc(var(--duo-crease-gutter, 28px) - 8px);
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-footer > button {
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-duo-posture="book-folded"] .character-detail-footer > span {
+  justify-self: end;
+  margin-left: 0;
+}
+
+:root[data-duo-posture="book-folded"] .character-evidence {
+  inset: auto max(16px, env(safe-area-inset-right)) calc(68px + env(safe-area-inset-bottom)) auto;
+  width: min(440px, calc(100vw - var(--duo-hinge-x, 50vw) - var(--duo-crease-half, 14px) - max(16px, env(safe-area-inset-right))));
+}
+
+/* Map — inner-landscape (230px catalog + wide Canvas) & book-folded (exact hinge split). */
+:root[data-duo-posture="book-folded"] .map-workspace,
+:root[data-duo-posture="inner-landscape"] .map-workspace {
+  --pane-pl: max(18px, var(--duo-inner-left-inset));
+  overflow: hidden;
+  height: 100%;
+  padding: max(10px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) var(--pane-pl);
+  gap: 10px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-header,
+:root[data-duo-posture="inner-landscape"] .map-workspace-header {
+  min-height: 44px;
+  height: 44px;
+  gap: 10px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-header > .emblem,
+:root[data-duo-posture="inner-landscape"] .map-workspace-header > .emblem {
+  width: 28px;
+  height: 36px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-header h1,
+:root[data-duo-posture="inner-landscape"] .map-workspace-header h1 {
+  font-size: 22px;
+  margin: 0;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-header p,
+:root[data-duo-posture="inner-landscape"] .map-workspace-header p {
+  display: none;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-version,
+:root[data-duo-posture="inner-landscape"] .map-workspace-version {
+  align-self: center;
+  margin-bottom: 0;
+}
+
+:root[data-duo-posture="inner-landscape"] .map-workspace-layout {
+  display: grid;
+  flex: 1 1 0%;
+  min-height: 0;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 14px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-layout {
+  display: grid;
+  flex: 1 1 0%;
+  min-height: 0;
+  grid-template-columns:
+    calc(var(--duo-hinge-x, 50vw) - var(--duo-rail-w, 76px) - var(--pane-pl) - var(--duo-crease-half, 14px))
+    minmax(0, 1fr);
+  column-gap: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-catalog,
+:root[data-duo-posture="inner-landscape"] .map-workspace-catalog {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 14px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-catalog:not([data-filters-collapsed="true"]) .map-workspace-filters,
+:root[data-duo-posture="inner-landscape"] .map-workspace-catalog:not([data-filters-collapsed="true"]) .map-workspace-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-country,
+:root[data-duo-posture="inner-landscape"] .map-workspace-country {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-result,
+:root[data-duo-posture="inner-landscape"] .map-workspace-result {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+:root[data-duo-posture="book-folded"] .map-workspace-result .resource-map-canvas,
+:root[data-duo-posture="inner-landscape"] .map-workspace-result .resource-map-canvas {
+  height: clamp(320px, calc(100dvh - 190px), 520px);
+}
+
+/* F19 — Single-Pane Right Dialog Snapping (Settings, Account, Support, Corpus Status, iOS Guide & Modal SourceDrawer). */
+@media (min-width: 740px) {
+  :root[data-duo-posture="book-folded"] .settings-dialog,
+  :root[data-duo-posture="book-folded"] .account-dialog,
+  :root[data-duo-posture="inner-landscape"] .settings-dialog,
+  :root[data-duo-posture="inner-landscape"] .account-dialog {
+    left: calc(var(--duo-hinge-x, 50vw) + var(--duo-crease-half, 14px) + 6px);
+    right: max(12px, env(safe-area-inset-right));
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(520px, calc(100vw - var(--duo-hinge-x, 50vw) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-right))));
+    max-width: calc(100vw - var(--duo-hinge-x, 50vw) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-right)));
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 24px 22px max(24px, env(safe-area-inset-bottom));
+  }
+
+  :root[data-duo-posture="book-folded"] .source-drawer:not(.source-drawer-docked),
+  :root[data-duo-posture="inner-landscape"] .source-drawer:not(.source-drawer-docked) {
+    left: auto;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(410px, calc(100vw - var(--duo-hinge-x, 50vw) - var(--duo-crease-half, 14px) - 6px));
+    max-width: calc(100vw - var(--duo-hinge-x, 50vw) - var(--duo-crease-half, 14px) - 6px);
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
+@media (min-width: 740px) and (max-width: 900px) {
+  :root[data-duo-posture="book-folded"] .settings-dialog .settings-grid,
+  :root[data-duo-posture="inner-landscape"] .settings-dialog .settings-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Narrow manual Book fallback (<= 650px, e.g. 382x580 ?duoPosture=book). */
+@media (max-width: 650px) {
+  :root[data-duo-posture="book-folded"] .main.home .hero {
+    --pane-pl: max(10px, var(--duo-inner-left-inset));
+    padding: 12px max(10px, env(safe-area-inset-right)) 12px var(--pane-pl);
+  }
+
+  :root[data-duo-posture="book-folded"] .main.home .hero h1 {
+    font-size: 22px;
+  }
+
+  :root[data-duo-posture="book-folded"] .main.home .suggestions {
+    flex-direction: column;
+  }
+
+  :root[data-duo-posture="book-folded"] .library .library-toolbar,
+  :root[data-duo-posture="book-folded"] .library-scroll .library-layout:not(.is-reading),
+  :root[data-duo-posture="book-folded"] .library-scroll .library-layout.is-reading {
+    --pane-pl: max(10px, var(--duo-inner-left-inset));
+    padding-left: var(--pane-pl);
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+
+  html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] {
+    --pane-pl: max(10px, var(--duo-inner-left-inset));
+    padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) var(--pane-pl);
+  }
+
+  html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-inventory {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-grid-scroll {
+    overflow: visible;
+    flex: 0 0 auto;
+  }
+
+  html:root[data-duo-posture="book-folded"] .museum-workspace[data-detail-mode="dual-pane"] .museum-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root[data-duo-posture="book-folded"] .character-workspace:not(.character-open) {
+    --pane-pl: max(10px, var(--duo-inner-left-inset));
+    padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) var(--pane-pl);
+  }
+
+  :root[data-duo-posture="book-folded"] .character-catalog {
+    --book-cat-left: calc(var(--duo-hinge-x, 50vw) - var(--pane-pl, 10px) - 10px - var(--duo-crease-half, 14px));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-toolbar {
+    grid-template-columns: var(--book-cat-left) minmax(0, 1fr);
+    column-gap: var(--duo-crease-gutter, 28px);
+    row-gap: 6px;
+    padding: 8px 10px;
+    flex-shrink: 0;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-search {
+    margin-right: 0;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-elements {
+    margin: 0 10px;
+    grid-template-columns:
+      repeat(2, calc((var(--book-cat-left) - 4px) / 2))
+      max(4px, calc(var(--duo-crease-gutter, 28px) - 8px))
+      repeat(2, minmax(0, 1fr));
+    column-gap: 4px;
+    row-gap: 4px;
+    flex-shrink: 0;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-elements button:nth-child(4n + 1) {
+    grid-column: 1;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-elements button:nth-child(4n + 2) {
+    grid-column: 2;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-elements button:nth-child(4n + 3) {
+    grid-column: 4;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-elements button:nth-child(4n + 4) {
+    grid-column: 5;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-list-meta {
+    flex-shrink: 0;
+    padding: 6px 10px;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-grid-scroll {
+    overflow: visible;
+    flex: 0 0 auto;
+    padding: 8px 10px 16px;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-pagination {
+    flex-shrink: 0;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-grid {
+    grid-template-columns: var(--book-cat-left) minmax(0, 1fr);
+    column-gap: var(--duo-crease-gutter, 28px);
+  }
+
+  :root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 1),
+  :root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 2),
+  :root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 3),
+  :root[data-duo-posture="book-folded"] .character-grid > :nth-child(4n + 4) {
+    grid-column: auto;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-detail {
+    --book-char-menu-w: 0px;
+    --book-char-left-col: calc(var(--duo-hinge-x, 50vw) - 10px - var(--duo-crease-half, 14px));
+  }
+
+  :root[data-duo-posture="book-folded"] .character-detail-header {
+    grid-template-columns:
+      44px
+      calc(var(--duo-hinge-x, 50vw) - 62px + var(--duo-crease-half, 14px) - 6px)
+      minmax(0, 1fr)
+      auto;
+    column-gap: 6px;
+    padding: 6px 10px;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-detail-body {
+    flex-direction: column;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-section-menu {
+    width: var(--book-char-left-col);
+    padding: 6px 10px;
+    overflow-x: auto;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-tabs.vertical {
+    flex-direction: row;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-section-content,
+  :root[data-duo-posture="book-folded"] .character-section-content.attributes {
+    padding: 10px;
+  }
+
+  :root[data-duo-posture="book-folded"] .character-detail-footer {
+    --book-footer-left: calc(var(--duo-hinge-x, 50vw) - 10px - var(--duo-crease-half, 14px));
+    padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+  }
+
+  :root[data-duo-posture="book-folded"] .map-workspace {
+    --pane-pl: max(10px, var(--duo-inner-left-inset));
+    padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) var(--pane-pl);
+  }
+}
+
+/* ==========================================================================
+ * Section F — Posture 5: tabletop-folded
+ * (Half-Folded Seated / Tabletop Flex 669x951, 669x867, 382x580)
+ * Strict Upper Viewing Stage (<= hinge_y - 14px) + Gold Fold Hairline +
+ * Lower Control Deck (>= hinge_y + 14px) across all 6 views.
+ * ========================================================================== */
+:root[data-duo-posture="tabletop-folded"] .app::after {
+  content: '';
+  position: fixed;
+  top: var(--duo-hinge-y, 50%);
+  left: 0;
+  right: 0;
+  height: 1px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--gold) 55%, transparent) 12%,
+    color-mix(in srgb, var(--gold) 55%, transparent) 88%,
+    transparent
+  );
+}
+
+/* Tabletop Collapsed Sidebar Rail: Upper Nav (<= hinge_y - 14px) + Empty 28px Seam + Lower History & Tools. */
+@media (min-width: 651px) {
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      48px
+      22px
+      calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - max(10px, env(safe-area-inset-top)) - 70px)
+      var(--duo-crease-gutter, 28px)
+      minmax(0, 1fr)
+      auto;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .sidebar-header {
+    grid-row: 1;
+    height: 48px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .ornament {
+    display: none;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .sidebar-header + .ornament {
+    display: flex;
+    grid-row: 2;
+    margin: 4px 5px;
+    height: 14px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > nav {
+    grid-row: 3;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > nav .nav-item {
+    min-height: 44px;
+    padding: 6px 13px;
+    margin: 2px 0;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .history-label {
+    display: none;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .history-list {
+    grid-row: 5;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .sidebar[data-collapsed="true"] > .sidebar-bottom {
+    grid-row: 6;
+    padding-top: 4px;
+  }
+}
+
+/* Tabletop Home: Upper Hero Display + Lower Composer & Suggestions Deck. */
+:root[data-duo-posture="tabletop-folded"] .main.home {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .official-logo {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .hero {
+  --t-top: max(14px, var(--duo-inner-top-inset));
+  --t-r1: 24px;
+  --t-r2: clamp(72px, 13dvh, 124px);
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--t-top) max(20px, env(safe-area-inset-right)) 12px max(20px, var(--duo-inner-left-inset));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    var(--t-r1)
+    var(--t-r2)
+    calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px) - var(--t-top) - var(--t-r1) - var(--t-r2));
+  align-content: start;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .hero > .eyebrow {
+  margin: 0;
+  align-self: center;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .hero h1 {
+  margin: 0;
+  overflow: hidden;
+  align-self: center;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .hero h1.hero-title-art {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .hero-subtitle {
+  margin: 0;
+  padding-top: 8px;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .composer {
+  margin-top: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .suggestions {
+  margin-top: 12px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .main.home .home-footer {
+  position: static;
+  margin: 0 max(20px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(20px, var(--duo-inner-left-inset));
+  flex-shrink: 0;
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .main.home .hero {
+    --t-top: 10px;
+    --t-r1: 18px;
+    --t-r2: 64px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .main.home .hero h1 {
+    font-size: 24px;
+  }
+}
+
+/* Tabletop Chat: Upper Reading Stage + Lower Composer Deck + Static Back-to-Bottom. */
+:root[data-duo-posture="tabletop-folded"] .chat .chat-primary-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px))
+    minmax(0, 1fr);
+  row-gap: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="tabletop-folded"] .chat .chat-scroll {
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+:root[data-duo-posture="tabletop-folded"] .chat .chat-bottom {
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 12px max(var(--chat-gutter), env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(var(--chat-gutter), var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .chat-bottom .back-to-bottom {
+  position: static;
+  transform: none;
+  align-self: center;
+  margin: 0 auto 8px;
+}
+
+/* Tabletop Library Catalog (!record): Upper Passages Grid + Empty Hinge + Lower Search/Filters. */
+:root[data-duo-posture="tabletop-folded"] .library .library-cover {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll:not(:has(.is-reading)) {
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px))
+    var(--duo-crease-gutter, 28px)
+    auto
+    minmax(0, 1fr);
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout:not(.is-reading) {
+  display: contents;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll:not(:has(.is-reading)) .library-content {
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: max(12px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) 12px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll:not(:has(.is-reading)) .document-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .library-scroll:not(:has(.is-reading)) .document-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root[data-duo-posture="tabletop-folded"] .library .library-toolbar {
+  grid-row: 3;
+  max-width: none;
+  margin: 0;
+  padding: 6px max(18px, env(safe-area-inset-right)) 6px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library .library-toolbar .library-intro {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-filters {
+  grid-row: 4;
+  width: 100%;
+  position: static;
+  max-height: none;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 4px max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, var(--duo-inner-left-inset));
+  margin: 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-filters h2,
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-filters .ornament,
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-filters .filter svg {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-filters .filter {
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+/* Tabletop Library Reader (.is-reading): Upper Reading Text + Empty Hinge + Lower Assistant/Mode Deck. */
+:root[data-duo-posture="tabletop-folded"] .library .library-header {
+  display: none;
+  pointer-events: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll:has(.is-reading) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading {
+  flex: 1 1 0%;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .library-content {
+  --t-head-h: calc(58px + var(--duo-inner-top-inset));
+  flex: 1 1 0%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows:
+    var(--t-head-h)
+    calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px) - var(--t-head-h))
+    var(--duo-crease-gutter, 28px)
+    auto
+    auto
+    auto
+    minmax(0, 1fr)
+    auto;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .empty-state {
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
+  min-height: 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-heading {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  height: 100%;
+  overflow: hidden;
+  padding: max(8px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) 4px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-heading h1 {
+  font-size: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-text {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px max(18px, env(safe-area-inset-right)) 14px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .library-content > .ornament {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reader-navigation {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin: 0;
+  padding: 4px max(18px, env(safe-area-inset-right)) 4px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-view-switch {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  margin: 0;
+  padding: 0 max(18px, env(safe-area-inset-right)) 8px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-assistant {
+  grid-column: 1;
+  grid-row: 6 / 9;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 12px max(14px, env(safe-area-inset-bottom)) max(18px, var(--duo-inner-left-inset));
+  border-top: 1px solid var(--line);
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .context-warning {
+  grid-column: 2;
+  grid-row: 6;
+  margin: 8px max(18px, env(safe-area-inset-right)) 0 12px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .record-relations {
+  grid-column: 2;
+  grid-row: 7;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px max(18px, env(safe-area-inset-right)) 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+:root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .record-provenance {
+  grid-column: 2;
+  grid-row: 8;
+  max-height: 110px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 12px;
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .library-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .reading-assistant {
+    grid-column: 1;
+    grid-row: 7;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .context-warning {
+    grid-column: 1;
+    grid-row: 6;
+    margin: 4px 12px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .record-relations {
+    display: none;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .library-scroll .library-layout.is-reading .record-provenance {
+    grid-column: 1;
+    grid-row: 8;
+    max-height: 64px;
+  }
+}
+
+/* Tabletop Museum: hingeGap=0px & safeTop-safe Row 1 + C2-A2 compact scrollable inventory <= 650px. */
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] {
+  padding: max(8px, var(--duo-inner-top-inset)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-layout {
+  grid-template-rows:
+    clamp(140px, calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px) - 44px - max(8px, var(--duo-inner-top-inset))), 48%)
+    minmax(0, 1fr);
+  row-gap: var(--duo-crease-gutter, 28px);
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-detail-heading {
+  padding: 12px 16px 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-detail-heading h2 {
+  font-size: 21px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-image.large {
+  height: 124px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-categories button {
+  flex-direction: row;
+  min-height: 44px;
+  min-width: auto;
+  padding: 5px 10px;
+  gap: 5px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-categories button svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-layout {
+    grid-template-rows:
+      clamp(88px, calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 64px) - 44px - 8px), 45%)
+      minmax(0, 1fr);
+  }
+
+  /* C2-A2 Fix: compact chrome + scrollable inventory at 382x580 so item grid & pagination never clip. */
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-inventory {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-toolbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-search {
+    flex: 1 1 130px;
+    min-height: 44px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-toolbar > .select-trigger {
+    flex: 0 1 92px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-list-options {
+    padding: 2px 8px;
+    min-height: 36px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-grid-scroll {
+    overflow: visible;
+    flex: 0 0 auto;
+    padding: 6px 8px 10px;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .museum-workspace[data-detail-mode="tabletop-inline"] .museum-pagination {
+    padding: 4px 8px;
+  }
+}
+
+/* Tabletop Characters Detail: Zero-Unmount 10-Row Master Grid (Empty 28px Row 3 Hinge Seam). */
+:root[data-duo-posture="tabletop-folded"] .character-detail {
+  --tabletop-upper-total: calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px));
+  --tabletop-identity-h: 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    calc(var(--tabletop-identity-h) + var(--duo-inner-top-inset))
+    calc(var(--tabletop-upper-total) - var(--tabletop-identity-h) - var(--duo-inner-top-inset))
+    var(--duo-crease-gutter, 28px)
+    auto
+    auto
+    auto
+    auto
+    auto
+    minmax(0, 1fr)
+    auto;
+  row-gap: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .character-detail {
+    --tabletop-identity-h: 56px;
+  }
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--duo-hinge-y, 50%) - var(--duo-shell-top, 0px));
+  height: 1px;
+  background: color-mix(in srgb, var(--c-gold) 45%, transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Promote ONLY layout wrappers to keep <CharacterVoices> mounted with zero ARIA loss. */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="body"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="content"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="panel"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-split"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="profile"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="profile-panel"],
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-section,
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-narrative-layout,
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-reading {
+  display: contents;
+}
+
+/* Row 1: Upper Identity Header. */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="identity"] {
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: max(10px, var(--duo-inner-top-inset)) max(18px, env(safe-area-inset-right)) 6px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="identity"] h1 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+/* Row 2: Upper Viewing Stage across all 5 tabs + voice subtitle + error/skeleton. */
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-portrait-stage {
+  grid-column: 1;
+  grid-row: 2;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-portrait-stage > .portrait {
+  width: 100%;
+  inset: 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="reading"],
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-biography,
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-narrative-layout > article.character-reading:not(.character-voice-reading),
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-subtitle,
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-cultivation {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  overflow-y: auto;
+  padding: 10px max(18px, env(safe-area-inset-right)) 14px max(18px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail[data-character-state="error"] .character-state {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 0;
+}
+
+/* Row 4: Lower Deck Top (Back + Element Browse + Avatar Strip). */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="header"] {
+  grid-column: 1;
+  grid-row: 4;
+  min-height: 54px;
+  border-top: 1px solid var(--c-line);
+  border-bottom: 1px solid var(--c-line);
+  padding: 6px max(14px, env(safe-area-inset-right)) 6px max(14px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-back span {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-avatar-strip button {
+  width: 44px;
+  height: 46px;
+}
+
+/* Row 5: Lower Deck 5 Section Tabs. */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="menu"] {
+  grid-column: 1;
+  grid-row: 5;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px max(14px, env(safe-area-inset-right)) 4px max(14px, var(--duo-inner-left-inset));
+  overflow: visible;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-tabs.vertical {
+  flex-direction: row;
+  flex: 1 1 0%;
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-tabs.vertical button {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-menu-meta {
+  display: none;
+}
+
+/* Row 6: Lower Deck Profile Subtabs. */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="profile"] > .character-tabs {
+  grid-column: 1;
+  grid-row: 6;
+  margin-bottom: 0;
+  padding: 4px max(14px, env(safe-area-inset-right)) 6px max(14px, var(--duo-inner-left-inset));
+}
+
+/* Row 7: Lower Deck 4-Language Voice Toolbar. */
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-toolbar {
+  grid-column: 1;
+  grid-row: 7;
+  margin-bottom: 0;
+  padding: 4px max(14px, env(safe-area-inset-right)) 4px max(14px, var(--duo-inner-left-inset));
+  gap: 10px;
+  align-items: flex-end;
+}
+
+/* Row 8: Lower Deck Ergonomic Voice Player Controls. */
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-deck {
+  grid-column: 1;
+  grid-row: 8;
+  padding: 4px max(14px, env(safe-area-inset-right)) 4px max(14px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-deck .character-audio-player {
+  margin-top: 0;
+  padding: 8px 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-deck .character-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-height: 700px) {
+  :root[data-duo-posture="tabletop-folded"] .character-detail .character-voice-deck .character-note {
+    display: none;
+  }
+}
+
+/* Row 9: Lower Deck Main Scrollable Control Deck (Stats / Abilities / Voice & Story List). */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="stats"],
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-list"],
+:root[data-duo-posture="tabletop-folded"] .character-detail nav.character-record-list {
+  grid-column: 1;
+  grid-row: 9;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  max-width: none;
+  overflow-y: auto;
+  padding: 8px max(14px, env(safe-area-inset-right)) 10px max(14px, var(--duo-inner-left-inset));
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-stat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 10px 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail .character-stat-list > div {
+  margin-bottom: 0;
+  padding: 8px 10px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-list"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-list"] > h2,
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-list"] > .character-note {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="ability-list"] > button {
+  width: 100%;
+  min-height: 60px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail nav.character-record-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-detail nav.character-record-list button {
+  max-width: none;
+}
+
+/* Row 10: Lower Deck Footer. */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="footer"] {
+  grid-column: 1;
+  grid-row: 10;
+  padding: 8px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, var(--duo-inner-left-inset));
+}
+
+/* Evidence overlay snapped strictly inside Upper Viewing Stage (Row 2). */
+:root[data-duo-posture="tabletop-folded"] .character-detail [data-character-region="evidence"] {
+  top: calc(var(--tabletop-identity-h) + var(--duo-inner-top-inset) + 6px);
+  bottom: auto;
+  left: max(14px, var(--duo-inner-left-inset));
+  right: max(14px, env(safe-area-inset-right));
+  width: auto;
+  max-height: calc(var(--tabletop-upper-total) - var(--tabletop-identity-h) - var(--duo-inner-top-inset) - 12px);
+}
+
+/* Tabletop Characters Catalog: Upper Roster Grid + Empty Hinge + Lower Filter/Search Deck. */
+:root[data-duo-posture="tabletop-folded"] .character-workspace:not(.character-open) {
+  padding: max(8px, var(--duo-inner-top-inset)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-archive-heading {
+  min-height: 36px;
+  height: 36px;
+  gap: 10px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-archive-heading > .emblem {
+  width: 24px;
+  height: 32px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-archive-heading h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-archive-heading p {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px) - 44px - max(8px, var(--duo-inner-top-inset)))
+    var(--duo-crease-gutter, 28px)
+    auto
+    auto
+    auto
+    minmax(0, 1fr);
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-grid-scroll {
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 14px 12px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-toolbar {
+  grid-row: 3;
+  padding: 8px 14px 6px;
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-elements {
+  grid-row: 4;
+  margin: 0 14px;
+  padding: 6px 0;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-list-meta {
+  grid-row: 5;
+  padding: 6px 14px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .character-pagination {
+  grid-row: 6;
+  align-self: end;
+}
+
+/* Tabletop Map: Upper Interactive Canvas + Lower Filter Deck (preserving collapsed display:none). */
+:root[data-duo-posture="tabletop-folded"] .map-workspace {
+  overflow: hidden;
+  height: 100%;
+  padding: max(8px, var(--duo-inner-top-inset)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, var(--duo-inner-left-inset));
+  gap: 8px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-header {
+  min-height: 36px;
+  height: 36px;
+  gap: 10px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-header > .emblem {
+  width: 24px;
+  height: 32px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-header h1 {
+  font-size: 20px;
+  margin: 0;
+  line-height: 1.2;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-header p {
+  display: none;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-version {
+  align-self: center;
+  margin-bottom: 0;
+  font-size: 10px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-layout {
+  display: grid;
+  flex: 1 1 0%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    clamp(140px, calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 0px) - 44px - max(8px, var(--duo-inner-top-inset))), 48%)
+    minmax(0, 1fr);
+  row-gap: var(--duo-crease-gutter, 28px);
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .map-workspace-layout {
+    grid-template-rows:
+      clamp(88px, calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - var(--duo-shell-top, 64px) - 44px - 8px), 45%)
+      minmax(0, 1fr);
+  }
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-result {
+  order: -1;
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-result .resource-map-heading {
+  padding: 10px 14px 6px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-result .resource-map-scope {
+  padding: 0 14px 6px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-result .resource-map-canvas {
+  height: clamp(190px, 28dvh, 270px);
+}
+
+@media (max-width: 650px) {
+  :root[data-duo-posture="tabletop-folded"] .map-workspace-result .resource-map-canvas {
+    height: 140px;
+  }
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-catalog {
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px 14px;
+}
+
+:root[data-duo-posture="tabletop-folded"] .map-workspace-catalog:not([data-filters-collapsed="true"]) .map-workspace-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* F19 — Tabletop Dialog Snapping: Settings/Account/Support/iOS Guide in Lower Deck; Modal SourceDrawer in Upper Stage. */
+:root[data-duo-posture="tabletop-folded"] .settings-dialog,
+:root[data-duo-posture="tabletop-folded"] .account-dialog {
+  top: calc(var(--duo-hinge-y, 50%) + var(--duo-crease-half, 14px) + 6px);
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-bottom)));
+  padding: 20px 22px max(20px, env(safe-area-inset-bottom));
+}
+
+:root[data-duo-posture="tabletop-folded"] .source-drawer:not(.source-drawer-docked) {
+  top: max(8px, var(--duo-shell-top, 0px), env(safe-area-inset-top));
+  bottom: auto;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  width: auto;
+  max-width: none;
+  max-height: calc(var(--duo-hinge-y, 50%) - var(--duo-crease-half, 14px) - max(8px, var(--duo-shell-top, 0px), env(safe-area-inset-top)));
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+
+:root[data-duo-posture="tabletop-folded"] .source-drawer:not(.source-drawer-docked)::before {
+  display: none;
+}
+
+/* ==========================================================================
+ * Section G — Native W3C Progressive Enhancement, Motion & High Contrast (F20b)
+ * Prefixed with :root:not([data-duo-source="manual"]) to beat globals.css AND
+ * defer cleanly to Tier-3 manual overrides.
+ * ========================================================================== */
+@media (device-posture: folded) and (horizontal-viewport-segments: 2) {
+  :root:not([data-duo-source="manual"]) {
+    --duo-hinge-x: env(viewport-segment-left 1 0, 50vw);
+    --seg-a-size: env(viewport-segment-width 0 0, 50vw);
+    --seg-b-size: env(viewport-segment-width 1 0, 50vw);
+  }
+
+  :root:not([data-duo-source="manual"]) .app::after {
+    content: '';
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: env(viewport-segment-right 0 0, var(--duo-hinge-x, 50vw));
+    width: 1px;
+    z-index: 6;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in srgb, var(--gold) 55%, transparent) 16%,
+      color-mix(in srgb, var(--gold) 55%, transparent) 84%,
+      transparent
+    );
+  }
+
+  @media (min-width: 740px) {
+    :root:not([data-duo-source="manual"]) .settings-dialog,
+    :root:not([data-duo-source="manual"]) .account-dialog {
+      left: calc(env(viewport-segment-left 1 0, var(--duo-hinge-x, 50vw)) + var(--duo-crease-half, 14px) + 6px);
+      right: max(12px, env(safe-area-inset-right));
+      top: 50%;
+      transform: translateY(-50%);
+      width: min(520px, calc(env(viewport-segment-width 1 0, 50vw) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-right))));
+      max-width: calc(env(viewport-segment-width 1 0, 50vw) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-right)));
+    }
+  }
+}
+
+@media (device-posture: folded) and (vertical-viewport-segments: 2) {
+  :root:not([data-duo-source="manual"]) {
+    --duo-hinge-y: env(viewport-segment-top 0 1, 50%);
+    --seg-a-size: env(viewport-segment-height 0 0, 50%);
+    --seg-b-size: env(viewport-segment-height 0 1, 50%);
+  }
+
+  :root:not([data-duo-source="manual"]) .app::after {
+    content: '';
+    position: fixed;
+    top: env(viewport-segment-bottom 0 0, var(--duo-hinge-y, 50%));
+    left: 0;
+    right: 0;
+    height: 1px;
+    z-index: 6;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--gold) 55%, transparent) 12%,
+      color-mix(in srgb, var(--gold) 55%, transparent) 88%,
+      transparent
+    );
+  }
+
+  :root:not([data-duo-source="manual"]) .settings-dialog,
+  :root:not([data-duo-source="manual"]) .account-dialog {
+    top: calc(env(viewport-segment-top 0 1, var(--duo-hinge-y, 50%)) + var(--duo-crease-half, 14px) + 6px);
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    max-height: calc(env(viewport-segment-height 0 1, 50dvh) - var(--duo-crease-half, 14px) - 6px - max(12px, env(safe-area-inset-bottom)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-duo-posture] .sidebar,
+  :root[data-duo-posture] .settings-dialog,
+  :root[data-duo-posture] .account-dialog,
+  :root[data-duo-posture] .source-drawer,
+  :root[data-duo-posture] .museum-mobile-detail,
+  :root[data-duo-posture] .app::after,
+  :root[data-duo-posture] .character-detail::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-duo-posture="book-folded"] .app::after {
+    background: none;
+    border-left: 1px solid CanvasText;
+  }
+
+  :root[data-duo-posture="tabletop-folded"] .app::after,
+  :root[data-duo-posture="tabletop-folded"] .character-detail::before {
+    background: none;
+    border-top: 1px solid CanvasText;
+  }
+
+  :root[data-duo-posture] .library-scroll .library-filters .filter,
+  :root[data-duo-posture] .settings-dialog,
+  :root[data-duo-posture] .account-dialog,
+  :root[data-duo-posture] .source-drawer,
+  :root[data-duo-posture] .museum-mobile-detail {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  :root[data-duo-posture] .library-scroll .library-filters .filter.active {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

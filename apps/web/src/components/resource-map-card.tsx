@@ -33,6 +33,84 @@ async function loadMapImage(url: string, signal: AbortSignal): Promise<MapImage>
   });
 }
 
+export interface ClampResizedMapScaleInput {
+  currentScale: number;
+  previousBase: number;
+  fittedScale: number;
+  nativeScale: number;
+}
+
+export interface ClampResizedMapScaleResult {
+  base: number;
+  scale: number;
+  minScale: number;
+  maxScale: number;
+}
+
+export interface MapPointerRecord {
+  position: MapPosition;
+  pointerType: string;
+}
+
+export function mapScaleBounds(base: number, nativeScale: number): {minScale: number; maxScale: number} {
+  const safeBase = Number.isFinite(base) && base > 0 ? base : 1;
+  const rawCeiling = Number.isFinite(nativeScale) && nativeScale > 0 ? nativeScale * 4 : safeBase;
+  const ceiling = Number.isFinite(rawCeiling) ? rawCeiling : safeBase;
+  return {
+    minScale: Math.max(Number.MIN_VALUE, Math.min(safeBase * 0.55, ceiling)),
+    maxScale: Math.max(safeBase, ceiling),
+  };
+}
+
+export function clampResizedMapScale({
+  currentScale,
+  previousBase,
+  fittedScale,
+  nativeScale,
+}: ClampResizedMapScaleInput): ClampResizedMapScaleResult {
+  const nextBase = Number.isFinite(fittedScale) && fittedScale > 0 ? fittedScale : 1;
+  const {minScale, maxScale} = mapScaleBounds(nextBase, nativeScale);
+  const ratio = Number.isFinite(currentScale) && currentScale > 0
+    && Number.isFinite(previousBase) && previousBase > 0
+    ? currentScale / previousBase
+    : 1;
+  const candidate = ratio * nextBase;
+  const scale = Number.isFinite(candidate)
+    ? Math.max(minScale, Math.min(maxScale, candidate))
+    : Math.max(minScale, Math.min(maxScale, nextBase));
+  return {base: nextBase, scale, minScale, maxScale};
+}
+
+export function shouldAcceptMapPointerDown(
+  pointerType: string,
+  button: number,
+  activePointers: ReadonlyMap<number, MapPointerRecord>,
+): boolean {
+  if ((pointerType === 'mouse' || pointerType === 'pen') && button !== 0) return false;
+  if (pointerType === 'touch') {
+    for (const active of activePointers.values()) {
+      if (active.pointerType === 'pen') return false;
+    }
+  }
+  return true;
+}
+
+export function mapDragThreshold(pointerType: string): number {
+  return pointerType === 'pen' ? 3 : 5;
+}
+
+export function mapHitTestRadius(pointerType: string): number {
+  return pointerType === 'pen' ? 24 : 28;
+}
+
+export function isPinchGesture(activePointers: ReadonlyMap<number, MapPointerRecord>): boolean {
+  if (activePointers.size !== 2) return false;
+  for (const active of activePointers.values()) {
+    if (active.pointerType !== 'touch') return false;
+  }
+  return true;
+}
+
 export function ResourceMapCards({cards, locale}: {cards: MapCard[]; locale: Locale}) {
   if (!cards.length) return null;
   return <div className="resource-map-cards">{cards.slice(0, MAX_MAP_CARDS).map(card =>
@@ -74,10 +152,10 @@ const ResourceMapCard = memo(function ResourceMapCard({card, locale}: {card: Map
     let wanted = new Set<string>(), fine: MapTile[] = [];
     let moved = false, start: MapPosition | null = null;
     let colors = {paper: '', text: '', muted: '', included: '', nearby: '', review: '', border: '', dark: false, font: ''};
-    const tiles = new Map<string, TileEntry>(), pointers = new Map<number, MapPosition>();
+    const tiles = new Map<string, TileEntry>(), pointers = new Map<number, MapPointerRecord>();
     const nativeScale = card.map.tileSize * 2 ** card.map.maxZoom / 360;
-    const minScale = () => Math.min(base * .55, nativeScale * 4);
-    const maxScale = () => Math.max(base, nativeScale * 4);
+    const minScale = () => mapScaleBounds(base, nativeScale).minScale;
+    const maxScale = () => mapScaleBounds(base, nativeScale).maxScale;
     const markerNumbers = new Map(card.markers.map((marker, index) => [marker.id, index + 1]));
     setSelectedId(null); setPage(0); setLoadState('loading'); setCanvasUnavailable(false);
 
@@ -186,9 +264,20 @@ const ResourceMapCard = memo(function ResourceMapCard({card, locale}: {card: Map
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas!.width = Math.round(rect.width * dpr); canvas!.height = Math.round(rect.height * dpr);
       const fitted = fitMapViewport(card.map.bounds, rect.width, rect.height, 32);
-      if (!view.width) view = fitted;
-      else view = {...view, width: rect.width, height: rect.height, scale: Math.min(maxScale(), view.scale * fitted.scale / base)};
-      base = fitted.scale; schedule();
+      if (!view.width) {
+        base = fitted.scale;
+        view = fitted;
+      } else {
+        const resized = clampResizedMapScale({
+          currentScale: view.scale,
+          previousBase: base,
+          fittedScale: fitted.scale,
+          nativeScale,
+        });
+        base = resized.base;
+        view = {...view, width: rect.width, height: rect.height, scale: resized.scale};
+      }
+      schedule();
     }
     function zoom(factor: number, anchor = {x: view.width / 2, y: view.height / 2}) {
       view = zoomMapViewport(view, factor, anchor, minScale(), maxScale()); clampCenter(); schedule();
@@ -200,8 +289,9 @@ const ResourceMapCard = memo(function ResourceMapCard({card, locale}: {card: Map
       if (focus) {view.cx = marker.x; view.cy = marker.y;}
       schedule();
     }
-    function hitTest(position: MapPosition) {
-      const hit = [...hits].reverse().find(point => Math.hypot(position.x - point.x, position.y - point.y) <= 28);
+    function hitTest(position: MapPosition, pointerType = 'mouse') {
+      const radius = mapHitTestRadius(pointerType);
+      const hit = [...hits].reverse().find(point => Math.hypot(position.x - point.x, position.y - point.y) <= radius);
       if (!hit) return;
       if (hit.markers.length === 1) select(hit.markers[0].id);
       else {
@@ -216,30 +306,57 @@ const ResourceMapCard = memo(function ResourceMapCard({card, locale}: {card: Map
     };
     const midpoint = (points: MapPosition[]) => ({x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2});
     const distance = (points: MapPosition[]) => Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+    function releaseCaptureSafe(pointerId: number) {
+      try {
+        if (canvas!.hasPointerCapture(pointerId)) canvas!.releasePointerCapture(pointerId);
+      } catch {}
+    }
     function pointerDown(event: PointerEvent) {
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
-      canvas!.focus({preventScroll: true}); canvas!.setPointerCapture(event.pointerId);
-      const p = position(event); pointers.set(event.pointerId, p);
+      if (!shouldAcceptMapPointerDown(event.pointerType, event.button, pointers)) return;
+      if (event.pointerType === 'pen') {
+        for (const [id, entry] of [...pointers]) {
+          if (entry.pointerType === 'touch') {
+            pointers.delete(id);
+            releaseCaptureSafe(id);
+          }
+        }
+      }
+      canvas!.focus({preventScroll: true});
+      if (event.pointerType === 'pen') event.preventDefault();
+      try { canvas!.setPointerCapture(event.pointerId); } catch {}
+      const p = position(event);
+      pointers.set(event.pointerId, {position: p, pointerType: event.pointerType});
+      canvas!.dataset.lastPointerType = event.pointerType;
+      if (event.pointerType === 'pen') canvas!.classList.add('is-pen-active');
       if (pointers.size === 1) {moved = false; start = p;} else moved = true;
       canvas!.classList.add('is-dragging');
     }
     function pointerMove(event: PointerEvent) {
       const old = pointers.get(event.pointerId); if (!old) return;
-      const before = [...pointers.values()], next = position(event); pointers.set(event.pointerId, next);
-      if (pointers.size === 2) {
-        const after = [...pointers.values()], from = midpoint(before), to = midpoint(after), length = distance(before);
+      const before = [...pointers.values()].map(entry => entry.position);
+      const next = position(event);
+      pointers.set(event.pointerId, {position: next, pointerType: old.pointerType});
+      if (isPinchGesture(pointers)) {
+        const after = [...pointers.values()].map(entry => entry.position);
+        const from = midpoint(before), to = midpoint(after), length = distance(before);
         if (length > 1) view = zoomMapViewport(view, distance(after) / length, from, minScale(), maxScale());
         view.cx -= (to.x - from.x) / view.scale; view.cy -= (to.y - from.y) / view.scale; moved = true;
       } else if (pointers.size === 1) {
-        view.cx -= (next.x - old.x) / view.scale; view.cy -= (next.y - old.y) / view.scale;
-        if (start && Math.hypot(next.x - start.x, next.y - start.y) > 5) moved = true;
+        view.cx -= (next.x - old.position.x) / view.scale; view.cy -= (next.y - old.position.y) / view.scale;
+        if (start && Math.hypot(next.x - start.x, next.y - start.y) > mapDragThreshold(old.pointerType)) moved = true;
       }
       clampCenter(); schedule();
     }
     function pointerEnd(event: PointerEvent) {
-      if (event.type === 'pointerup' && pointers.has(event.pointerId) && pointers.size === 1 && !moved) hitTest(position(event));
+      const record = pointers.get(event.pointerId);
+      if (event.type === 'pointerup' && record && pointers.size === 1 && !moved) {
+        hitTest(position(event), record.pointerType);
+      }
       pointers.delete(event.pointerId);
-      if (canvas!.hasPointerCapture(event.pointerId)) canvas!.releasePointerCapture(event.pointerId);
+      releaseCaptureSafe(event.pointerId);
+      if (![...pointers.values()].some(entry => entry.pointerType === 'pen')) {
+        canvas!.classList.remove('is-pen-active');
+      }
       if (!pointers.size) canvas!.classList.remove('is-dragging');
     }
     function wheel(event: WheelEvent) {
@@ -284,7 +401,8 @@ const ResourceMapCard = memo(function ResourceMapCard({card, locale}: {card: Map
       canvas.removeEventListener('pointerup', pointerEnd); canvas.removeEventListener('pointercancel', pointerEnd);
       canvas.removeEventListener('lostpointercapture', pointerEnd);
       canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('keydown', keydown);
-      for (const id of pointers.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      for (const id of pointers.keys()) releaseCaptureSafe(id);
+      canvas.classList.remove('is-pen-active', 'is-dragging');
       pointers.clear(); iconController.abort(); clearTimeout(iconTimeout); disposeImage(icon);
       for (const entry of tiles.values()) {entry.controller?.abort(); disposeImage(entry.image);}
       tiles.clear(); canvas.width = 0; canvas.height = 0; boundaryCanvas.width = 0; boundaryCanvas.height = 0;

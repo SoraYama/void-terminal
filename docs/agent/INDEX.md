@@ -1,4 +1,4 @@
-> **Last updated**: 2026-11-11 (Atlas 与英文正文已发布；完整 CI、真实生产地图/语言验收、备份和回滚记录)
+> **Last updated**: 2026-11-26 (完整版 PWA 与 iPhone Duo 五大形态差异化自适应实现与全量验收)
 
 # Agent Notes
 
@@ -25,6 +25,7 @@
 
 | Note | Summary |
 | --- | --- |
+| [2026-11-26-pwa-iphone-duo](feature/2026-11-26-pwa-iphone-duo.md) | 完整版 PWA（Manifest、192/512 常规与 maskable 图标、零依赖安全 SW、离线页、安装引导与热更新）及 iPhone Duo 三层形态引擎与五大形态差异化适配；800 单测、95 条 PWA/Duo E2E 与全量存量 E2E 回归通过 |
 | [2026-11-11-atlas-language](feature/2026-11-11-atlas-language.md) | /map 提瓦特舆图导航、真实目录与查询、URL恢复；locale/sourceLanguage隔离、英语正文、地区筛选旧链接修复与双语夹具验收 |
 | [2026-11-11-map-chat](feature/2026-11-11-map-chat.md) | 主站地图只读工具与 SSE 卡片协议、独立版本、高清 Canvas 和历史恢复；89,091 点，奥摩斯港 2 点，父子区域交集与多轮指代回归 |
 | [2026-11-09-answer-cards](feature/2026-11-09-answer-cards.md) | 2ce87db 官网发布：同快照角色／武器／圣遗物卡在回答正文左浮动；角色详情共用跨页头像池与独立元素筛选；武器星级移至图片下方 |
