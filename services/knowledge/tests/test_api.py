@@ -55,3 +55,23 @@ def test_database_outage_returns_safe_unavailable_error(store):
     assert response.status_code == 503
     assert response.json() == {'error': {'code': 'KNOWLEDGE_UNAVAILABLE', 'message': 'Knowledge service is unavailable'}}
     assert str(database) not in response.text
+
+
+def test_slow_search_logs_metrics_without_query_text_or_token(store, monkeypatch, caplog):
+    import logging
+    import knowledge.app as app_module
+
+    store.import_snapshot(snapshot(), [document()], [])
+    times = iter([10.0, 12.75])
+    monkeypatch.setattr(app_module, 'perf_counter', lambda: next(times))
+    client = TestClient(create_app(store=store, api_token='secret-token-value'))
+    with caplog.at_level(logging.WARNING, logger='knowledge'):
+        response = client.post('/v1/search', headers={'X-Knowledge-Token': 'secret-token-value'},
+                               json={'query': '纳西妲私密问句内容', 'language': 'zh-CN'})
+    assert response.status_code == 200
+    warnings = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+    assert any('duration_ms=2750' in msg and 'tokens=' in msg and 'returned=' in msg and 'total=' in msg for msg in warnings)
+    combined = '\n'.join(warnings)
+    assert '纳西妲私密问句内容' not in combined
+    assert 'secret-token-value' not in combined
+

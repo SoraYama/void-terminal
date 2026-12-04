@@ -105,3 +105,131 @@ def test_long_exact_alias_with_single_quote_wrappers_survives_candidate_cap(stor
     store.import_snapshot(snapshot(), [target, *mentions], [])
     for query in (name, '"' + name + '"', "'" + name + "'", '‘' + name + '’'):
         assert store.search(query, 'en', [], None, 1)['sources'][0]['documentId'] == 'volume'
+
+
+def test_chinese_query_stopwords_strip_question_fragments_without_dropping_entities():
+    from knowledge.retrieval import query_terms
+    terms = query_terms('请问我们现在已经知道派蒙为什么没有不是可以就是应该如果但是所以因为有什么是什么和纳西妲的关系？')
+    for noise in ('为什', '有什', '是什', '我们', '现在', '已经', '知道', '没有', '不是', '可以', '就是', '应该', '如果', '但是', '所以', '因为'):
+        assert noise not in terms
+    for entity in ('派蒙', '纳西', '西妲'):
+        assert entity in terms
+
+
+def test_long_query_with_high_frequency_distractors_bounds_work_and_ranks_target_first(store, monkeypatch):
+    distractors = [
+        document(
+            f'noise:{i}',
+            title=f'日常记录 {i}',
+            type='dialogue',
+            text='我们现在已经知道没有不是可以就是应该这样日常记录对话内容很多。',
+            metadata={},
+        )
+        for i in range(2500)
+    ]
+    targets = [
+        document('target:1', title='古恩希尔德家训', type='character', text='古恩希尔德家族与蒲公英骑士的传承。', metadata={}),
+        document('target:2', title='骑士团旧记', type='book', text='蒲公英骑士曾守护古恩希尔德的誓言。', metadata={}),
+    ]
+    store.import_snapshot(snapshot(), [*distractors, *targets], [])
+    connect = store._connect
+    queries = []
+    work = [0]
+
+    def instrumented_connect():
+        db = connect()
+        def progress():
+            work[0] += 1000
+            return int(work[0] > 400000)
+        db.set_progress_handler(progress, 1000)
+        def trace(sql):
+            if 'SELECT c.id, matched.hits' in sql:
+                queries.append(sql)
+        db.set_trace_callback(trace)
+        return db
+
+    monkeypatch.setattr(store, '_connect', instrumented_connect)
+    result = store.search('请问我们现在已经知道为什么没有古恩希尔德和蒲公英骑士的日常记录不是吗？', 'zh-CN', None, None, 10)
+    top_ids = [s['documentId'] for s in result['sources'][:2]]
+    assert set(top_ids) == {'target:1', 'target:2'}
+    assert len(queries) == 1
+    assert 'ORDER BY hits DESC, chunk_id LIMIT 2000' in queries[0]
+    assert work[0] < 400000
+    db = connect()
+    try:
+        plan = [row['detail'] for row in db.execute('EXPLAIN QUERY PLAN ' + queries[0]).fetchall()]
+    finally:
+        db.close()
+    assert any('tokens_covering_lookup' in step and 'token=?' in step for step in plan)
+
+
+def test_narrow_type_filter_expands_candidates_without_losing_recall(store, monkeypatch):
+    dialogues = [
+        document(f'dlg:{i}', title=f'对话 {i}', type='dialogue', text='星海远航启程。', metadata={})
+        for i in range(2100)
+    ]
+    books = [
+        document(f'book:{i}', title=f'古籍 {i}', type='book', text='星海之卷记录了古老航线。', metadata={})
+        for i in range(3)
+    ]
+    store.import_snapshot(snapshot(), [*dialogues, *books], [])
+    connect = store._connect
+    queries = []
+
+    def instrumented_connect():
+        db = connect()
+        def trace(sql):
+            if 'SELECT c.id, matched.hits' in sql:
+                queries.append(sql)
+        db.set_trace_callback(trace)
+        return db
+
+    monkeypatch.setattr(store, '_connect', instrumented_connect)
+    result = store.search('星海远航', 'zh-CN', ['book'], None, 10)
+    found = {s['documentId'] for s in result['sources']}
+    assert found == {'book:0', 'book:1', 'book:2'}
+    assert len(queries) >= 2
+    assert 'LIMIT 2000' in queries[0]
+    assert 'LIMIT 10000' in queries[1]
+
+
+def test_cross_language_shared_terms_expand_candidates_for_target_locale(store, monkeypatch):
+    english_docs = [
+        document(f'en:{i}', title=f'Entry {i}', type='dialogue', language='en', text='abyssal chronicle 404 note', metadata={})
+        for i in range(2100)
+    ]
+    chinese_docs = [
+        document(f'zh:{i}', title=f'记录 {i}', type='book', language='zh-CN', text='关于 abyssal 遗迹的记载。', metadata={})
+        for i in range(2)
+    ]
+    store.import_snapshot(snapshot(), [*english_docs, *chinese_docs], [])
+    connect = store._connect
+    queries = []
+
+    def instrumented_connect():
+        db = connect()
+        def trace(sql):
+            if 'SELECT c.id, matched.hits' in sql:
+                queries.append(sql)
+        db.set_trace_callback(trace)
+        return db
+
+    monkeypatch.setattr(store, '_connect', instrumented_connect)
+    result = store.search('abyssal chronicle 404', 'zh-CN', None, None, 10)
+    found = {s['documentId'] for s in result['sources']}
+    assert found == {'zh:0', 'zh:1'}
+    assert len(queries) >= 2
+    assert 'LIMIT 2000' in queries[0]
+    assert 'LIMIT 10000' in queries[1]
+
+
+def test_all_high_frequency_query_tokens_are_retained_and_return_results(store):
+    docs = [
+        document(f'paimon:{i}', title=f'旅途记录 {i}', type='dialogue', text='派蒙与旅行者在提瓦特同行。', metadata={})
+        for i in range(300)
+    ]
+    store.import_snapshot(snapshot(), docs, [])
+    result = store.search('派蒙 旅行者', 'zh-CN', None, None, 10)
+    assert len(result['sources']) == 10
+    assert result['total'] >= 10
+

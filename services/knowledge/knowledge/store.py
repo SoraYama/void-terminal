@@ -54,6 +54,10 @@ def dumps(value):
 
 
 class CatalogStore(CharacterStore):
+    READONLY_CACHE_KIB = 65536
+    LEXICAL_RESULT_LIMIT = 200
+    LEXICAL_CANDIDATE_STAGES = (2000, 10000, 25000)
+
     def __init__(self, database_url=None, *, readonly=False, offline=False, verified_counts=None, embedding_provider=None):
         self.database_url = database_url or config.database_url()
         self.postgres = self.database_url.startswith(('postgresql://', 'postgres://'))
@@ -110,6 +114,7 @@ class CatalogStore(CharacterStore):
         db.execute('PRAGMA busy_timeout=30000')
         if self.readonly:
             db.execute('PRAGMA query_only=ON')
+            db.execute(f'PRAGMA cache_size=-{self.READONLY_CACHE_KIB}')
         elif self.offline:
             if db.execute('PRAGMA journal_mode=DELETE').fetchone()[0] != 'delete':
                 db.close()
@@ -577,6 +582,27 @@ class CatalogStore(CharacterStore):
             return {'sources': sources, 'snapshotId': sid, 'mode': 'lexical', 'total': len(sources),
                     'selection': {'chaptersMatched': len(chapters), 'chaptersIncluded': len(selected), 'truncated': len(chapters) > len(selected), 'sampledSummaries': True}}
 
+    def _prune_lexical_tokens(self, tokens, frequencies, size):
+        matched = [token for token in tokens if token in frequencies]
+        if len(matched) <= 1:
+            return matched
+        df_threshold = max(200, int(size * 0.015))
+        selective = [token for token in matched if frequencies[token] < df_threshold]
+        if not selective:
+            # Never prune to empty when every query token is high-frequency.
+            return matched
+        min_selective = min(frequencies[token] for token in selective)
+        ubiquitous_threshold = max(200, int(size * 0.10))
+        pruned = [
+            token for token in matched
+            if frequencies[token] < df_threshold
+            or (
+                frequencies[token] < ubiquitous_threshold
+                and (len(selective) < 2 or frequencies[token] < min_selective * 10)
+            )
+        ]
+        return pruned or matched
+
     def search(self, query, language='zh-CN', types=None, snapshot_id=None, limit=10):
         if not query or not query.strip() or len(query) > 2000 or not 1 <= limit <= 50:
             raise StoreError('INVALID_QUERY', 'Invalid query or limit')
@@ -601,15 +627,39 @@ class CatalogStore(CharacterStore):
                         if sid not in self._chunk_counts:
                             self._chunk_counts[sid] = self._execute(db, 'SELECT COUNT(*) AS n FROM chunks WHERE snapshot_id=?', (sid,)).fetchone()['n']
                         size = self._chunk_counts[sid]
-                    weights = [(token, math.log((size + 1) / (frequencies[token] + 1)) + 1) for token in tokens if token in frequencies]
+                    active_tokens = self._prune_lexical_tokens(tokens, frequencies, size)
+                    active_placeholders = ','.join('?' for _ in active_tokens)
+                    weights = [(token, math.log((size + 1) / (frequencies[token] + 1)) + 1) for token in active_tokens]
                     weighted_cases = 'CASE token ' + ' '.join('WHEN ? THEN ?' for _ in weights) + ' ELSE 0 END'
                     weight_args = [value for pair in weights for value in pair]
-                    # Covering token ranges first; CROSS JOIN preserves sparse
-                    # loop order in SQLite. Length normalization gently penalizes
-                    # full 1000-char chunks against focused short quotations.
-                    token_matches = 'SELECT chunk_id, SUM(' + weighted_cases + ') AS hits FROM ' + token_table + ' WHERE snapshot_id=? AND token IN (' + placeholders + ') GROUP BY chunk_id'
-                    sql = 'SELECT c.id, matched.hits FROM (' + token_matches + ') matched CROSS JOIN chunks c CROSS JOIN documents d WHERE c.id=matched.chunk_id AND d.snapshot_id=c.snapshot_id AND d.id=c.document_id AND ' + clause + ' ORDER BY (matched.hits/(1.0+(c.end_offset-c.start_offset)/1000.0)) DESC,c.id LIMIT 200'
-                    lexical = [r['id'] for r in self._execute(db, sql, weight_args + [sid] + tokens + args).fetchall()]
+                    max_possible_chunks = sum(frequencies[token] for token in active_tokens)
+                    # Covering token ranges first; bound inner candidate count before
+                    # joining chunks/documents so SquashFS random reads stay small, and
+                    # expand in stages if narrow type/language filters starve top hits.
+                    token_matches = (
+                        'SELECT chunk_id, SUM(' + weighted_cases + ') AS hits FROM '
+                        + token_table
+                        + ' WHERE snapshot_id=? AND token IN (' + active_placeholders + ')'
+                        + ' GROUP BY chunk_id ORDER BY hits DESC, chunk_id LIMIT ?'
+                    )
+                    sql = (
+                        'SELECT c.id, matched.hits FROM (' + token_matches + ') matched'
+                        ' CROSS JOIN chunks c CROSS JOIN documents d'
+                        ' WHERE c.id=matched.chunk_id AND d.snapshot_id=c.snapshot_id AND d.id=c.document_id AND '
+                        + clause
+                        + ' ORDER BY (matched.hits/(1.0+(c.end_offset-c.start_offset)/1000.0)) DESC,c.id LIMIT '
+                        + str(self.LEXICAL_RESULT_LIMIT)
+                    )
+                    stage_target = min(self.LEXICAL_RESULT_LIMIT, max(limit * 4, 40))
+                    for index, candidate_limit in enumerate(self.LEXICAL_CANDIDATE_STAGES):
+                        lexical = [
+                            r['id'] for r in self._execute(
+                                db, sql, weight_args + [sid] + active_tokens + [candidate_limit] + args
+                            ).fetchall()
+                        ]
+                        required = stage_target if index == 0 else limit
+                        if len(lexical) >= required or max_possible_chunks <= candidate_limit:
+                            break
             names = entity_candidates(query)
             lookup_where = ["n.snapshot_id=?", "n.name=?", "d.language=?", "d.type<>'other'"]
             lookup_args = [sid, exact_entity_name(query), language]

@@ -50,6 +50,16 @@ export async function boundedJson(
     );
   }
 }
+const SLOW_KNOWLEDGE_MS = 2000;
+
+function safeLogPath(path: string): string {
+  return path.split("?", 1)[0];
+}
+
+function warnKnowledge(payload: Record<string, unknown>): void {
+  console.warn(JSON.stringify(payload));
+}
+
 export async function knowledge<T>(
   path: string,
   options: { body?: unknown; signal?: AbortSignal; timeout?: number; maxBytes?: number } = {},
@@ -58,10 +68,13 @@ export async function knowledge<T>(
     /\/+$/,
     "",
   );
-  const timeout = AbortSignal.timeout(options.timeout ?? 12000);
+  const timeoutMs = options.timeout ?? 12000;
+  const timeout = AbortSignal.timeout(timeoutMs);
   const signal = options.signal
     ? AbortSignal.any([options.signal, timeout])
     : timeout;
+  const routePath = safeLogPath(path);
+  const started = performance.now();
   try {
     const response = await fetch(`${base}${path}`, {
       method: options.body === undefined ? "GET" : "POST",
@@ -81,6 +94,16 @@ export async function knowledge<T>(
     if (!response.ok) {
       await response.body?.cancel();
       const status = errorCodes[response.status] ? response.status : 503;
+      const durationMs = Math.round(performance.now() - started);
+      if (durationMs >= SLOW_KNOWLEDGE_MS) {
+        warnKnowledge({
+          event: "knowledge_slow_request",
+          path: routePath,
+          status: response.status,
+          durationMs,
+          timeoutMs,
+        });
+      }
       throw new AppError(
         errorCodes[status] || "KNOWLEDGE_UNAVAILABLE",
         status === 404
@@ -94,10 +117,40 @@ export async function knowledge<T>(
         status === 503,
       );
     }
-    return (await boundedJson(response, options.maxBytes)) as T;
+    const result = (await boundedJson(response, options.maxBytes)) as T;
+    const durationMs = Math.round(performance.now() - started);
+    if (durationMs >= SLOW_KNOWLEDGE_MS) {
+      warnKnowledge({
+        event: "knowledge_slow_request",
+        path: routePath,
+        status: response.status,
+        durationMs,
+        timeoutMs,
+      });
+    }
+    return result;
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (options.signal?.aborted) throw error;
+    const timedOut =
+      timeout.aborted || (error instanceof Error && error.name === "TimeoutError");
+    if (options.signal?.aborted && !timedOut) throw error;
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    warnKnowledge({
+      event: "knowledge_request_failed",
+      path: routePath,
+      durationMs: Math.round(performance.now() - started),
+      timeoutMs,
+      timedOut,
+      errorName,
+    });
+    if (timedOut) {
+      throw new AppError(
+        "TIMEOUT",
+        "The knowledge request timed out. Please retry or narrow your question.",
+        503,
+        true,
+      );
+    }
     throw new AppError(
       "KNOWLEDGE_UNAVAILABLE",
       "The knowledge service is unavailable.",

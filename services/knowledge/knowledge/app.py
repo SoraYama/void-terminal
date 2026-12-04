@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import hmac
 import logging
 import os
+from time import perf_counter
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, Query, Request
@@ -14,10 +15,12 @@ from .account_routes import configured_account_store, register_account_routes
 from .catalog_router import CatalogRouter
 from .config import require_production_token
 from .models import ContentType, ItemDetailQuery, ItemListQuery, Locale, ReserveRequest, SearchRequest, SettleRequest
+from .retrieval import query_terms
 from .store import CatalogStore, StoreError
 from .character_models import CharacterDetailQuery, CharacterListQuery, CharacterVoiceQuery
 
 logger = logging.getLogger('knowledge')
+SLOW_SEARCH_MS = 2000
 
 
 def create_app(store=None, api_token=None):
@@ -34,6 +37,7 @@ def create_app(store=None, api_token=None):
 
     api = FastAPI(title='Void Knowledge', lifespan=lifespan)
     api.state.store = store
+    api.state.catalog_router = None
     api.state.account_store = configured_account_store(token, store)
 
     def legacy_catalog():
@@ -43,7 +47,11 @@ def create_app(store=None, api_token=None):
         return api.state.store
 
     def catalog(db=Depends(legacy_catalog)):
-        return CatalogRouter(db, registry_path, archives_path)
+        router = api.state.catalog_router
+        if router is None or router.legacy is not db:
+            router = CatalogRouter(db, registry_path, archives_path)
+            api.state.catalog_router = router
+        return router
 
     def authenticate(x_knowledge_token: Annotated[str | None, Header()] = None):
         if token and not hmac.compare_digest(x_knowledge_token or '', token):
@@ -150,8 +158,19 @@ def create_app(store=None, api_token=None):
 
     @api.post('/v1/search', dependencies=guards)
     def search(body: SearchRequest, router=Depends(catalog)):
+        started = perf_counter()
         db, sid = router.select(body.snapshotId)
-        return db.search(body.query, body.language, body.types, sid, body.limit)
+        result = db.search(body.query, body.language, body.types, sid, body.limit)
+        duration_ms = round((perf_counter() - started) * 1000)
+        if duration_ms >= SLOW_SEARCH_MS:
+            logger.warning(
+                'Slow knowledge search duration_ms=%d tokens=%d returned=%d total=%d',
+                duration_ms,
+                len(query_terms(body.query)),
+                len(result['sources']),
+                result['total'],
+            )
+        return result
 
     @api.get('/v1/quest-outline', dependencies=guards)
     def quest_outline(region: str = Query(min_length=1, max_length=80), language: Locale = 'zh-CN',

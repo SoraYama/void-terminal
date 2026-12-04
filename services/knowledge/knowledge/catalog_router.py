@@ -1,7 +1,9 @@
 """Select one database and snapshot for each catalog read."""
+from collections import OrderedDict
 import logging
 from pathlib import Path
 import stat
+import threading
 
 from .catalog_registry import load_registry
 from .store import CatalogStore, StoreError
@@ -10,10 +12,20 @@ logger = logging.getLogger('knowledge')
 
 
 class CatalogRouter:
+    MAX_CACHED_ARCHIVES = 8
+
     def __init__(self, legacy, registry_path, archives_path):
         self.legacy = legacy
         self.registry_path = registry_path
         self.archives_path = Path(archives_path) if archives_path else None
+        self._lock = threading.Lock()
+        self._archive_cache = OrderedDict()
+
+    def _evict_archive(self, sid):
+        with self._lock:
+            stale = [key for key in self._archive_cache if key[0] == sid]
+            for key in stale:
+                self._archive_cache.pop(key, None)
 
     def _registry(self):
         if not self.registry_path and self.archives_path is None:
@@ -36,11 +48,28 @@ class CatalogRouter:
             if not stat.S_ISREG(info.st_mode) or info.st_size != entry['bytes']:
                 raise ValueError('Unexpected catalog archive file')
         except (OSError, ValueError) as exc:
+            self._evict_archive(sid)
             logger.warning('Catalog archive unavailable for %s (%s)', sid, type(exc).__name__)
             raise StoreError('SNAPSHOT_UNAVAILABLE', 'Requested snapshot is unavailable', 404) from exc
-        return CatalogStore(f'sqlite:///{path}', readonly=True,
-                            verified_counts=(entry['documentCount'], entry['chunkCount']),
-                            embedding_provider=self.legacy.embeddings)
+        cache_key = (sid, str(path), info.st_dev, info.st_ino, info.st_size,
+                     entry['documentCount'], entry['chunkCount'])
+        with self._lock:
+            cached = self._archive_cache.get(cache_key)
+            if cached is not None:
+                self._archive_cache.move_to_end(cache_key)
+                return cached
+        store = CatalogStore(f'sqlite:///{path}', readonly=True,
+                             verified_counts=(entry['documentCount'], entry['chunkCount']),
+                             embedding_provider=self.legacy.embeddings)
+        with self._lock:
+            existing = self._archive_cache.get(cache_key)
+            if existing is not None:
+                self._archive_cache.move_to_end(cache_key)
+                return existing
+            self._archive_cache[cache_key] = store
+            while len(self._archive_cache) > self.MAX_CACHED_ARCHIVES:
+                self._archive_cache.popitem(last=False)
+        return store
 
     def _select(self, registry, snapshot_id):
         if registry is None:

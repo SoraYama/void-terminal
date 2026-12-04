@@ -231,3 +231,27 @@ def test_registry_rejects_invalid_schema_and_ambiguous_keys(catalogs):
     registry_path.write_text('{"active": "duplicate", ' + json.dumps(registry)[1:], encoding='utf-8')
     with pytest.raises(ValueError):
         load_registry(registry_path)
+
+
+def test_readonly_archive_sets_larger_cache_size_and_router_reuses_store_safely(catalogs):
+    from knowledge.catalog_router import CatalogRouter
+
+    legacy, archives, _, registry_path, publish, _ = catalogs
+    publish(ARCHIVE)
+    router = CatalogRouter(legacy, str(registry_path), str(archives))
+    first, sid1 = router.select()
+    second, sid2 = router.select()
+    assert sid1 == ARCHIVE and sid2 == ARCHIVE
+    assert first is second
+    db = first._connect()
+    try:
+        cache_size = db.execute('PRAGMA cache_size').fetchone()[0]
+    finally:
+        db.close()
+    assert cache_size <= -32768
+    archive_db = archives / ARCHIVE / 'catalog.sqlite'
+    archive_db.unlink()
+    with pytest.raises(Exception) as exc_info:
+        router.select()
+    assert getattr(exc_info.value, 'code', None) == 'SNAPSHOT_UNAVAILABLE'
+

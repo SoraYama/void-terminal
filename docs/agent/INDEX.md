@@ -1,4 +1,4 @@
-> **Last updated**: 2026-11-26 (完整版 PWA 与 iPhone Duo 五大形态差异化自适应实现与全量验收)
+> **Last updated**: 2026-12-03 (词法检索回表分阶段截断、高频噪声剪枝、64 MiB 只读缓存与超时/慢查询诊断)
 
 # Agent Notes
 
@@ -50,6 +50,7 @@
 
 | Note | Summary |
 | --- | --- |
+| [2026-12-03-search-timeout](bugfix/2026-12-03-search-timeout.md) | 线上 `/v1/search` 30s 超时：词法检索回表前按 `hits` 分阶段截断（2000/10000/25000）、扩充中文虚词残片与高频噪声剪枝、64 MiB 只读缓存与 `CatalogRouter` 实例复用、`TIMEOUT` 区分及脱敏慢查询日志；Python 551 / PG 7 / Web 803 通过 |
 | [2026-11-10-map-portals](bugfix/2026-11-10-map-portals.md) | 全图入口误标「前往旧日之海」：按 targetMapKey 统一名称与跳转，门洞 SVG、六场景往返、键盘/触摸及入口上的双指缩放 |
 | [2026-11-09-archive-loading](bugfix/2026-11-09-archive-loading.md) | 群星图鉴和万象集录的详情慢请求原先切到独立读取/空状态；保留头像条、返回键及已知摘要，按详情布局占位，数值先显示「—」 |
 | [2026-11-06-mobile-hero-title](bugfix/2026-11-06-mobile-hero-title.md) | 首页中文标题在 iPhone Safari 上显示白块；将 RGB 亮度遮罩预先转成透明 PNG，保留字形、响应式尺寸和高对比度文字 |

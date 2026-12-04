@@ -12,7 +12,15 @@ def reciprocal_rank_fusion(rankings, k=60, weights=None):
 # these filters apply only to retrieval queries and require no corpus rebuild.
 ENGLISH_QUERY_STOPWORDS = frozenset('a an the and or as at by for from in into of on onto to with without about between than then this that these those it its they them their theirs he him his she her hers we us our ours you your yours i me my mine is are was were be been being do does did have has has had having can could may might must shall should will would who what when where why how which whose tell explain describe please'.split())
 ENGLISH_QUERY_STOPWORDS = ENGLISH_QUERY_STOPWORDS | {'s', 't', 'd', 'm', 'll', 're', 've'}
-CHINESE_QUERY_STOPWORDS = frozenset('请问 什么 怎么 为何 为什么 如何 是否 一下 介绍 告诉 哪个 哪些 谁是 是谁 有没有 能否 可以 关于 有关 之间 分别 以及 其中 那么 这个 那个 这些 那些 他们 她们 它们 我们 你们 的是 了吗 了么'.split())
+CHINESE_QUERY_STOPWORDS = frozenset(
+    '请问 什么 怎么 为何 为什么 如何 是否 一下 介绍 告诉 哪个 哪些 谁是 是谁 '
+    '有没有 能否 可以 关于 有关 之间 分别 以及 其中 那么 这个 那个 这些 那些 '
+    '他们 她们 它们 我们 你们 的是 了吗 了么 '
+    '为什 有什 是什 了什 没什 做什 干什 么样 怎么样 有没 是不 是不是 '
+    '不是 没有 就是 一个 这样 那样 还是 知道 现在 已经 应该 如果 但是 所以 因为 '
+    '不过 虽然 而且 并且 或者 然后 觉得 这里 那里 哪里 也是 都是 只是 不会 不能 可能 '
+    '还有 时候 到底 究竟 帮我 说说 讲讲 的话'.split()
+)
 COMMON_HAN_CHARACTERS = frozenset('的了是在有和与我你他她它这那一个什么谁吗呢啊也就都而及其或于被不为上中下大小前后由从到来去做把将让所请问东西南北')
 
 
